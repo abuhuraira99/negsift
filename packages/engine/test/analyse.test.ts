@@ -208,8 +208,13 @@ describe('word patterns', () => {
     expect(result.suggestions.filter((x) => x.kind === 'block')).toEqual([]);
   });
 
-  it('drops the word if any search with it sold', () => {
-    const sold = fact({ term: 'diy bed plan kit', clicks: 5, costMicros: 5_000_000 });
+  it('drops the word if the searches with it sell', () => {
+    const sold = fact({
+      term: 'diy bed plan kit',
+      clicks: 5,
+      costMicros: 5_000_000,
+      ordersMilli: 3000,
+    });
     const result = analyse([...history(), ...thin, sold], settings());
     expect(result.suggestions.filter((x) => x.kind === 'block_phrase')).toEqual([]);
   });

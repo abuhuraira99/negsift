@@ -38,7 +38,9 @@ const MIN_ACCOUNT_ORDERS = 5;
 /** Blocking a search that has sold needs far stronger evidence than blocking one that hasn't. */
 const BLOCK_WITH_ORDERS_CONFIDENCE = 0.975;
 /** Word patterns are picked from thousands of candidates, so chance alone finds more of them. */
-const PATTERN_CONFIDENCE = 0.97;
+const PATTERN_CONFIDENCE = 0.95;
+/** A word may contain a lucky order or two, but never more than a tenth of what would be normal. */
+const PATTERN_ORDER_SHARE = 0.1;
 const PATTERN_MIN_TERMS = 4;
 const PATTERN_MIN_CLICKS = 20;
 const MAX_WATCH = 1000;
@@ -539,16 +541,11 @@ class AccountAnalysis {
   #findPatterns(): void {
     if (!this.#can.negativePhrase) return;
     const groups = new Map<string, TermData[]>();
-    const selling: string[][] = [];
     const guarded: string[][] = [];
     for (const term of this.#terms.values()) {
       const tokens = words(term.term);
       if (term.protection) {
         guarded.push(tokens);
-        continue;
-      }
-      if (term.totals.ordersMilli > 0) {
-        selling.push(tokens);
         continue;
       }
       if (isAsin(term.term)) continue;
@@ -564,7 +561,7 @@ class AccountAnalysis {
         else groups.set(gram, [term]);
       }
     }
-    // A phrase that appears in anything that sells, in a protected search or in a live keyword is off limits.
+    // A phrase that appears in a protected search or in a live keyword is off limits.
     const offLimits = new Set<string>();
     const mark = (tokens: readonly string[]): void =>
       tokens.forEach((w, i) => {
@@ -572,7 +569,6 @@ class AccountAnalysis {
         const next = tokens[i + 1];
         if (next) offLimits.add(`${w} ${next}`);
       });
-    selling.forEach(mark);
     guarded.forEach(mark);
     for (const entry of [...this.#settings.brandTerms, ...this.#settings.protectedTerms])
       mark(words(entry));
@@ -595,6 +591,8 @@ class AccountAnalysis {
       if (Math.max(...terms.map((t) => t.totals.costMicros)) > 0.6 * totals.costMicros) continue;
       const judgement = this.#judge(places, totals, settled, 'break-even', 'loses');
       if (!judgement || judgement.evidence.confidence < PATTERN_CONFIDENCE) continue;
+      const sold = orders(totals);
+      if (sold > 0 && sold > PATTERN_ORDER_SHARE * judgement.evidence.expectedOrders) continue;
       found.push({ gram, terms, places, judgement });
     }
     found.sort(
