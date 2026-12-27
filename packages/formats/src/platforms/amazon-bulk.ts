@@ -1,5 +1,6 @@
 import { isAsin, money, toDecimal, words } from '@negsift/engine';
 import type { MatchType } from '@negsift/engine';
+import { missingBidNote } from '../export.ts';
 import type {
   ExportFile,
   ExportInput,
@@ -277,6 +278,7 @@ export const amazonExporter: Exporter = {
     const withheld: Withheld[] = [];
     const written = new Set<string>();
     let needsFreshFile = 0;
+    let noOldBid = 0;
     const put = (map: Map<string, Cells[]>, sheet: string, cells: Cells): void => {
       const list = map.get(sheet);
       if (list) list.push(cells);
@@ -471,6 +473,7 @@ export const amazonExporter: Exporter = {
         });
         put(sheets, sheetFor(entity), cells(action.toMicros));
         if (entity.bidMicros !== null) put(undoSheets, sheetFor(entity), cells(entity.bidMicros));
+        else noOldBid++;
         rows.push({
           id,
           what: `Change bid for "${action.target}"`,
@@ -482,6 +485,7 @@ export const amazonExporter: Exporter = {
     }
 
     const notes: string[] = [];
+    if (noOldBid > 0) notes.push(missingBidNote(noOldBid));
     if (needsFreshFile > 0) {
       notes.push(
         'Amazon gives new negatives and keywords their IDs after the upload. To undo those, download a new bulk file afterwards and import it here.',
@@ -492,6 +496,7 @@ export const amazonExporter: Exporter = {
       undo: file(undoSheets, `${input.baseName}-undo.xlsx`),
       rows,
       withheld,
+      manual: [],
       notes,
     };
   },
@@ -610,6 +615,7 @@ export function undoAmazonCreates(input: ExportInput): ExportResult {
     undo: [],
     rows,
     withheld,
+    manual: [],
     notes: [
       'Archiving is permanent in Amazon. To bring something back, it has to be created again.',
     ],

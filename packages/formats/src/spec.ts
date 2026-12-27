@@ -20,6 +20,7 @@ export const FIELDS = [
   'cost',
   'orders',
   'sales',
+  'salesOther',
   'currency',
   'account',
   'adProduct',
@@ -46,6 +47,7 @@ export const FIELD_NAMES: Record<Field, string> = {
   cost: 'Cost',
   orders: 'Orders or conversions',
   sales: 'Sales or conversion value',
+  salesOther: 'Other sales, added to the first',
   currency: 'Currency',
   account: 'Account',
   adProduct: 'Ad product',
@@ -76,6 +78,10 @@ export interface FormatSpec {
   readonly matchType: (raw: string, target: string) => MatchType;
   /** Columns worth adding to the export when they are missing, and why. */
   readonly advice?: Partial<Record<Field, string>>;
+  /** Removes marks a platform puts around keyword text. */
+  readonly cleanTarget?: (raw: string) => string;
+  /** A trap in this particular export, judged from the columns in use. */
+  readonly caution?: (header: (field: Field) => string) => string | null;
   /** Finds the period in the file name, for exports that show it nowhere else. */
   readonly periodInName?: RegExp;
   /** The date order the platform uses for its home market, when the file can't settle it. */
@@ -92,6 +98,10 @@ export function headerKey(text: string): string {
     .replace(/[\u2010-\u2015\u2212]/g, '-')
     .replace(/[\s\u00a0_]+/g, ' ')
     .replace(/\((?:[$£€₹¥]|[a-z]{0,2}\$|rs\.?|zł|kr)\)/g, '')
+    .replace(
+      /\((?:usd|cad|aud|gbp|eur|inr|jpy|mxn|brl|sgd|pln|sek|try|aed|sar|egp|zar|nzd|chf|dkk|nok)\)/g,
+      '',
+    )
     .replace(/isation\b/g, 'ization')
     .replace(/\s+([)\]])/g, '$1')
     .replace(/([([])\s+/g, '$1')

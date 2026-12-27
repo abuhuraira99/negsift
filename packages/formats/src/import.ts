@@ -15,7 +15,7 @@ import {
   parseScaled,
 } from './values.ts';
 import type { DateOrder, DecimalMark } from './values.ts';
-import { XlsxError, XlsxReader } from './xlsx-read.ts';
+import { unzipSingle, XlsxError, XlsxReader } from './xlsx-read.ts';
 
 export const MAX_FILE_BYTES = 250_000_000;
 export const MAX_ROWS = 2_000_000;
@@ -60,6 +60,8 @@ export interface Inspection {
   readonly grain: 'day' | 'period';
   /** Columns the person could add to the export next time. */
   readonly advice: readonly string[];
+  /** Something about this file that would give wrong results if missed. */
+  readonly caution: string | null;
 }
 
 export interface ReadOptions {
@@ -122,6 +124,14 @@ async function openFile(file: Blob): Promise<{
   }
   const head = await headOf(file, 65_536);
   if (head[0] === 0x50 && head[1] === 0x4b) {
+    // Microsoft hands out its CSV inside a zip.
+    const inner = await unzipSingle(file, /\.(?:csv|tsv|txt|xlsx)$/i, MAX_FILE_BYTES).catch(
+      (error: unknown) => {
+        if (error instanceof XlsxError) throw new ImportError('bad_zip', error.message);
+        throw error;
+      },
+    );
+    if (inner) return openFile(inner);
     const book = await XlsxReader.open(file).catch((error: unknown) => {
       if (error instanceof XlsxError) throw new ImportError('bad_xlsx', error.message);
       throw error;
@@ -175,6 +185,9 @@ async function openFile(file: Blob): Promise<{
 
 /** Some exports wrap IDs as ="123" so Excel keeps every digit. */
 const unwrap = (text: string): string => /^="(.*)"$/s.exec(text.trim())?.[1] ?? text;
+
+/** The way tables are read everywhere: open once, then stream any sheet. */
+export const openTable = openFile;
 
 const isBlank = (cells: readonly string[]): boolean => cells.every((c) => c.trim() === '');
 
@@ -341,6 +354,7 @@ export async function inspect(
       advice: Object.entries(chosen?.advice ?? {})
         .filter(([field]) => mapping[field as Field] === undefined)
         .map(([, text]) => text),
+      caution: chosen?.caution?.((field) => headers[mapping[field] ?? -1] ?? '') ?? null,
     };
     if (!best || (inspection.candidates[0]?.score ?? 0) > (best.candidates[0]?.score ?? 0))
       best = inspection;
@@ -412,11 +426,13 @@ export async function* readReport(
     const first = clean(cells.find((c) => c.trim() !== '') ?? '');
     if (format.isSummary?.(cells) || TOTAL_WORDS.test(first) || TOTAL_WORDS.test(term)) {
       const total = parseScaled(cell(cells, 'cost'), decimalMark, 6);
-      if (total !== null && !isEmptyCell(cell(cells, 'cost')))
+      // An account total also covers campaigns with no search terms, so it is not what the lines add up to.
+      if (total !== null && !isEmptyCell(cell(cells, 'cost')) && !/account/i.test(first)) {
         stated = Math.max(stated ?? 0, total);
+      }
       return null;
     }
-    if (/^(?:©|\(c\)|copyright)/i.test(first)) {
+    if (/^(?:©|\(c\)|copyright|@\d{4} )/i.test(first) || /Microsoft Corporation/.test(first)) {
       return null;
     }
     const filled = cells.filter((c) => c.trim() !== '').length;
@@ -427,6 +443,8 @@ export async function* readReport(
     if (term.length > MAX_TERM) return `The search term is longer than ${MAX_TERM} characters.`;
     if (campaign === '') return 'There is no campaign name.';
 
+    const other = parseScaled(cell(cells, 'salesOther'), decimalMark, 6);
+    if (other === null || other < 0) return `${FIELD_NAMES.salesOther} is not a number.`;
     const numbers: Record<string, number> = {};
     for (const [field, places] of [
       ['impressions', 0],
@@ -489,8 +507,9 @@ export async function* readReport(
     if (written && written !== options.currency) {
       return `This line is in ${written}, but the account uses ${options.currency}.`;
     }
-    const target = cell(cells, 'target') || cell(cells, 'targetExpression');
-    const matchType: MatchType = format.matchType(cell(cells, 'matchType'), target);
+    const rawTarget = cell(cells, 'target') || cell(cells, 'targetExpression');
+    const matchType: MatchType = format.matchType(cell(cells, 'matchType'), rawTarget);
+    const target = format.cleanTarget?.(rawTarget) ?? rawTarget;
     return {
       platform: format.platform,
       account: options.account,
@@ -507,7 +526,7 @@ export async function* readReport(
       clicks,
       costMicros: cost,
       ordersMilli: orders,
-      salesMicros: sales,
+      salesMicros: sales + other,
     };
   };
 

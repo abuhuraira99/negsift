@@ -167,6 +167,8 @@ export interface Suggestion {
   readonly reason: string;
   /** Money this suggestion is about, over the evidence period. */
   readonly stakeMicros: number;
+  /** Money a week this decision moves. What the review queue is ordered by. */
+  readonly weeklyMicros: number;
   readonly evidence: Evidence;
   readonly places: readonly Place[];
   readonly action: Action;

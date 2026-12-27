@@ -43,6 +43,9 @@ const PATTERN_CONFIDENCE = 0.95;
 const PATTERN_ORDER_SHARE = 0.1;
 const PATTERN_MIN_TERMS = 4;
 const PATTERN_MIN_CLICKS = 20;
+/** Two orders can be luck. A new keyword is worth managing from about three. */
+const PROMOTE_MIN_ORDERS = 3;
+const PROMOTE_CONFIDENCE = 0.9;
 const MAX_WATCH = 1000;
 const MAX_OVERLAPS = 500;
 
@@ -244,7 +247,7 @@ class AccountAnalysis {
 
     const protect = createProtector(settings.brandTerms, settings.protectedTerms);
     for (const cell of data.cells.values()) {
-      if (isPlaceholder(cell.term)) {
+      if (isPlaceholder(cell.term, data.platform)) {
         addTo(this.#unnamed, cell.totals);
         continue;
       }
@@ -290,7 +293,7 @@ class AccountAnalysis {
     }
     this.#listProtected();
     this.summary = this.#summarise(judgeable);
-    this.suggestions.sort((a, b) => b.stakeMicros - a.stakeMicros || (a.key < b.key ? -1 : 1));
+    this.suggestions.sort((a, b) => b.weeklyMicros - a.weeklyMicros || (a.key < b.key ? -1 : 1));
     this.watch.sort(byCost).splice(MAX_WATCH);
     this.overlaps.sort(byCost).splice(MAX_OVERLAPS);
     this.protectedItems.sort(byCost);
@@ -528,6 +531,7 @@ class AccountAnalysis {
       reason,
       ...(rule ? { rule } : {}),
       stakeMicros: evidence.totals.costMicros,
+      weeklyMicros: this.#weekly(evidence.totals.costMicros),
       evidence,
       places: [...places, ...context].map(toPlace).sort(byCost),
       action: {
@@ -613,10 +617,15 @@ class AccountAnalysis {
       terms.forEach((t) => taken.add(t));
       const { evidence } = judgement;
       const key = this.#key('block_phrase', gram);
-      const campaigns = new Map<string, PlaceData>();
+      const spots = new Map<string, { campaign: string; adGroup: string; adProduct: string }>();
       for (const place of places) {
         this.#wasted.add(place);
-        campaigns.set(place.campaign, place);
+        const wide = this.#can.phraseLevel(place.adProduct) === 'campaign';
+        spots.set(joinKey(place.campaign, wide ? '' : place.adGroup), {
+          campaign: place.campaign,
+          adGroup: wide ? '' : place.adGroup,
+          adProduct: place.adProduct,
+        });
       }
       const members = new Set(terms.map((t) => t.term));
       this.suggestions.forEach((s, i) => {
@@ -634,17 +643,14 @@ class AccountAnalysis {
         subject: gram,
         reason: patternReason(evidence, this.#data.currency, gram, terms.length),
         stakeMicros: evidence.totals.costMicros,
+        weeklyMicros: this.#weekly(evidence.totals.costMicros),
         evidence,
         places: places.map(toPlace).sort(byCost).slice(0, 50),
         action: {
           type: 'negative',
           match: 'phrase',
           text: gram,
-          places: [...campaigns.values()].map(({ campaign, adProduct }) => ({
-            campaign,
-            adGroup: '',
-            adProduct,
-          })),
+          places: [...spots.values()],
         },
         members: terms.map((t) => ({ term: t.term, totals: t.totals })).sort(byCost),
       });
@@ -685,13 +691,15 @@ class AccountAnalysis {
       }
     }
     for (const term of this.#terms.values()) {
-      if (term.protection || isAsin(term.term) || orders(term.totals) < 2) continue;
+      if (term.protection || isAsin(term.term) || orders(term.totals) < PROMOTE_MIN_ORDERS)
+        continue;
       const text = words(term.term).join(' ');
       if (exact.has(text)) continue;
       const places = [...term.places.values()].filter((p) => p.totals.clicks > 0);
       const result = this.#judge(places, term.totals, term.settled, 'target', 'earns');
       if (!result || result.evidence.confidence < this.#settings.changeConfidence) continue;
       const { evidence, belief } = result;
+      if (evidence.confidence < PROMOTE_CONFIDENCE) continue;
       const best = places.toSorted((a, b) => b.totals.ordersMilli - a.totals.ordersMilli)[0];
       if (!best) continue;
 
@@ -735,6 +743,7 @@ class AccountAnalysis {
         subject: term.term,
         reason: promoteReason(evidence, this.#settings, this.#data.currency, via),
         stakeMicros: term.totals.costMicros,
+        weeklyMicros: this.#weekly(term.totals.costMicros),
         evidence,
         places: places.map(toPlace).sort(byCost),
         action: {
@@ -753,6 +762,10 @@ class AccountAnalysis {
         },
       });
     }
+  }
+
+  #weekly(micros: number): number {
+    return Math.round((micros * 7) / (this.#data.last - this.#data.first + 1));
   }
 
   #roundBid(micros: number): number {
@@ -827,6 +840,7 @@ class AccountAnalysis {
           removed,
         ),
         stakeMicros: totals.costMicros,
+        weeklyMicros: Math.round(this.#weekly(totals.costMicros) * Math.abs(next / base - 1)),
         evidence: result.evidence,
         places: [toPlace(place)],
         action: {

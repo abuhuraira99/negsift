@@ -1,0 +1,26 @@
+# walmart-changes.xlsx
+## Bulk operations
+Record Type	Operation	Campaign Id	Ad Group Id	Campaign Name	Ad Group Name	Start Date	End Date	Campaign Targeting Type	Total Budget	Daily Budget	Bid	Suggested Bid	Item Id	Item Name	Keyword	Keyword Id	Match Type	Status	Placement Inclusion Type	Placement Bid Multiplier Type	Placement Bid Multiplier	Platform Bid Multiplier Type	Platform Bid Multiplier
+Keyword	Create	1111222233334444	555	Beds | Broad	Beds						1.25				washable dog bed		Exact	Enabled
+Keyword	Update	1111222233334444	555	Beds | Broad	Beds						0.77				dog bed	777	Broad	Disabled
+Keyword	Update	1111222233334444	555	Beds | Broad	Beds						0.90				pet bed	778	Phrase	Enabled
+
+# walmart-changes-undo.xlsx
+## Bulk operations
+Record Type	Operation	Campaign Id	Ad Group Id	Campaign Name	Ad Group Name	Start Date	End Date	Campaign Targeting Type	Total Budget	Daily Budget	Bid	Suggested Bid	Item Id	Item Name	Keyword	Keyword Id	Match Type	Status	Placement Inclusion Type	Placement Bid Multiplier Type	Placement Bid Multiplier	Platform Bid Multiplier Type	Platform Bid Multiplier
+Keyword	Update	1111222233334444	555	Beds | Broad	Beds						1.10				dog bed	777	Broad	Disabled
+
+# By hand: Beds: negative exact keywords
+Walmart has no upload file for negatives. In Ad Center, open "Beds | Broad", then "Beds", then Negative keywords, choose exact and paste these lines.
+free dog bed
+
+# By hand: Auto: negative exact keywords
+Walmart has no upload file for negatives. In Ad Center, open "Beds | Auto", then "Auto", then Negative keywords, choose exact and paste these lines.
+free dog bed
+washable dog bed
+
+# Held back c2: Walmart only has negatives inside ad groups. Choose the ad groups to block this in.
+# Note: One keyword had no bid of its own and used the ad group's. The undo file can't restore that, so set it by hand if you need to go back.
+# Note: Walmart can't delete a keyword from a file. To undo a new one, download a fresh bulk file, import it here, and this tool will write a file that disables it.
+# Note: Walmart treats close spellings as the same keyword. If one already exists, its bid may change instead.
+# Note: Negatives stop ads on the search page only. Item pages and browse pages can still spend.

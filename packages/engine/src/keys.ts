@@ -19,6 +19,11 @@ export const accountKey = (platform: Platform, account: string, currency: string
 /** ASINs show up as search terms when an ad ran on a product page. */
 export const isAsin = (term: string): boolean => /^b0[a-z0-9]{8}$/i.test(term.trim());
 
-/** Lines that stand in for searches the platform won't name, or for ads shown without a search. */
-export const isPlaceholder = (term: string): boolean =>
-  term === '*' || /^\(?(?:other search terms|not set|unknown|other)\)?$/i.test(term);
+/**
+ * Lines that stand in for searches the platform won't name, or for ads shown without a search.
+ * Walmart writes an item number or a browse page number where no one typed anything.
+ */
+export const isPlaceholder = (term: string, platform: Platform): boolean =>
+  term === '*' ||
+  /^\(?(?:other search terms|not set|unknown)\)?$/i.test(term) ||
+  (platform === 'walmart' && /^\d{5,}(?:_\d+)*$|^\d+(?:_\d+)+$/.test(term));

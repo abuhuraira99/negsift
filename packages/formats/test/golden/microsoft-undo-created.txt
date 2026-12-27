@@ -1,0 +1,9 @@
+# microsoft-undo.csv
+[BOM]Type,Status,Id,Parent Id,Account ID,Campaign,Ad Group,Client Id,Keyword,Match Type,Bid,Name
+Format Version,,,,,,,,,,,6.0
+Ad Group Negative Keyword,Deleted,901,555,180041,,,c1,,,,
+Ad Group Negative Keyword,Deleted,902,666,180041,,,c1,,,,
+Campaign Negative Keyword,Deleted,903,1111222233334444,180041,,,c2,,,,
+Keyword,Deleted,904,555,180041,,,c3,,,,
+
+# Held back c3: "washable dog bed" is not in the newest bulk download, so there is nothing to undo.

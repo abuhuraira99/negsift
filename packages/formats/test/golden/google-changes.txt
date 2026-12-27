@@ -1,0 +1,24 @@
+# google-changes.csv
+Campaign,Ad Group,Keyword,Criterion Type,Max CPC,Status
+Beds | Broad,Beds,free dog bed,Negative Exact,,Enabled
+Beds | Auto,Auto,free dog bed,Negative Exact,,Enabled
+Beds | Broad,Beds,washable dog bed,Exact,1.25,Enabled
+Beds | Auto,Auto,washable dog bed,Negative Exact,,Enabled
+Beds | Broad,Beds,dog bed,Broad,0.77,
+Beds | Broad,Beds,pet bed,Phrase,0.90,
+
+# google-changes-undo.csv
+Campaign,Ad Group,Keyword,Criterion Type,Max CPC,Status
+Beds | Broad,Beds,free dog bed,Negative Exact,,Removed
+Beds | Auto,Auto,free dog bed,Negative Exact,,Removed
+Beds | Broad,Beds,washable dog bed,Exact,,Removed
+Beds | Auto,Auto,washable dog bed,Negative Exact,,Removed
+Beds | Broad,Beds,dog bed,Broad,1.10,
+Beds | Broad,Beds,pet bed,Phrase,[],
+
+# By hand: Beds | Broad: negative phrase keywords
+In Google Ads, open the campaign, go to Keywords, then Negative keywords, and paste these lines.
+"diy"
+
+# Note: Google Ads Editor shows every change before you post it.
+# Note: Bids only matter in campaigns on Manual CPC. Google sets them itself under automated bidding.

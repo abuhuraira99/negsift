@@ -1,0 +1,18 @@
+# amazon-changes.xlsx
+## Sponsored Products Campaigns
+Product	Entity	Operation	Campaign ID	Ad Group ID	Portfolio ID	Ad ID	Keyword ID	Product Targeting ID	Campaign Name	Ad Group Name	Start Date	End Date	Targeting Type	State	Daily Budget	SKU	ASIN	Ad Group Default Bid	Bid	Keyword Text	Match Type	Bidding Strategy	Placement	Percentage	Product Targeting Expression	Audience ID	Shopper Cohort Percentage	Shopper Cohort Type	Sites	Off-Amazon ad serving
+Sponsored Products	Negative keyword	Create	1111222233334444	555										enabled						free dog bed	negativeExact
+Sponsored Products	Negative keyword	Create	2222	666										enabled						free dog bed	negativeExact
+Sponsored Products	Campaign negative keyword	Create	1111222233334444											enabled						diy	negativePhrase
+Sponsored Products	Keyword	Create	1111222233334444	555										enabled					1.25	washable dog bed	exact
+Sponsored Products	Negative keyword	Create	2222	666										enabled						washable dog bed	negativeExact
+Sponsored Products	Keyword	Update	1111222233334444	555			777							paused					0.77
+Sponsored Products	Keyword	Update	1111222233334444	555			778							enabled					0.90
+
+# amazon-changes-undo.xlsx
+## Sponsored Products Campaigns
+Product	Entity	Operation	Campaign ID	Ad Group ID	Portfolio ID	Ad ID	Keyword ID	Product Targeting ID	Campaign Name	Ad Group Name	Start Date	End Date	Targeting Type	State	Daily Budget	SKU	ASIN	Ad Group Default Bid	Bid	Keyword Text	Match Type	Bidding Strategy	Placement	Percentage	Product Targeting Expression	Audience ID	Shopper Cohort Percentage	Shopper Cohort Type	Sites	Off-Amazon ad serving
+Sponsored Products	Keyword	Update	1111222233334444	555			777							paused					1.10
+
+# Note: One keyword had no bid of its own and used the ad group's. The undo file can't restore that, so set it by hand if you need to go back.
+# Note: Amazon gives new negatives and keywords their IDs after the upload. To undo those, download a new bulk file afterwards and import it here.

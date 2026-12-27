@@ -83,27 +83,60 @@ async function readDirectory(blob: Blob): Promise<Map<string, Entry>> {
   return entries;
 }
 
+/** The one table inside a plain zip, or null when the file is a workbook. */
+export async function unzipSingle(blob: Blob, wanted: RegExp, limit: number): Promise<Blob | null> {
+  const entries = await readDirectory(blob);
+  if (entries.has('xl/workbook.xml')) return null;
+  const tables = [...entries.values()].filter(
+    (e) => wanted.test(e.name) && !e.name.startsWith('__MACOSX'),
+  );
+  const [entry] = tables;
+  if (!entry) return null;
+  if (tables.length > 1)
+    throw new XlsxError(
+      'This zip has several reports in it. Unzip it and import them one at a time.',
+    );
+  if (entry.size > limit)
+    throw new XlsxError(`The report in this zip is larger than ${limit / 1_000_000} MB.`);
+  const parts: BlobPart[] = [];
+  for await (const bytes of unpack(blob, entry)) parts.push(bytes as BlobPart);
+  return new Blob(parts);
+}
+
 /** Unpacks one part of the archive as text, a piece at a time. */
 async function* textOf(
   blob: Blob,
   entry: Entry,
   onProgress?: (share: number) => void,
 ): AsyncGenerator<string> {
+  const decoder = new TextDecoder();
+  for await (const bytes of unpack(blob, entry, onProgress)) {
+    const text = decoder.decode(bytes, { stream: true });
+    if (text) yield text;
+  }
+  const rest = decoder.decode();
+  if (rest) yield rest;
+}
+
+async function* unpack(
+  blob: Blob,
+  entry: Entry,
+  onProgress?: (share: number) => void,
+): AsyncGenerator<Uint8Array> {
   const head = await bytesOf(blob, entry.offset, entry.offset + 30);
   if (head.length < 30) throw new XlsxError('This Excel file is incomplete. Download it again.');
   const dv = new DataView(head.buffer, head.byteOffset);
   const start = entry.offset + 30 + dv.getUint16(26, true) + dv.getUint16(28, true);
   const stop = start + entry.packed;
-  const decoder = new TextDecoder();
-  let ready: string[] = [];
+  let ready: Uint8Array[] = [];
   let seen = 0;
-  const accept = (data: Uint8Array, final: boolean): void => {
+  const accept = (data: Uint8Array): void => {
     seen += data.length;
     // The declared size can lie, so what actually comes out is counted too.
     if (seen > Math.max(entry.size, 1024) * 1.01 + 1024) {
       throw new XlsxError('This Excel file is not what it claims to be, so it was not read.');
     }
-    ready.push(decoder.decode(data, { stream: !final }));
+    ready.push(data);
   };
   if (entry.method !== 0 && entry.method !== 8) {
     throw new XlsxError('This Excel file uses a compression type that is not supported.');
@@ -113,11 +146,11 @@ async function* textOf(
     const piece = await bytesOf(blob, at, Math.min(at + PIECE, stop));
     const final = at + PIECE >= stop;
     if (inflate) inflate.push(piece, final);
-    else accept(piece, final);
+    else accept(piece);
     onProgress?.((at + piece.length - start) / entry.packed);
     const out = ready;
     ready = [];
-    for (const text of out) if (text) yield text;
+    for (const bytes of out) if (bytes.length > 0) yield bytes;
   }
 }
 

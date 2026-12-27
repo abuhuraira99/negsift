@@ -1,0 +1,7 @@
+# walmart-undo.xlsx
+## Bulk operations
+Record Type	Operation	Campaign Id	Ad Group Id	Campaign Name	Ad Group Name	Start Date	End Date	Campaign Targeting Type	Total Budget	Daily Budget	Bid	Suggested Bid	Item Id	Item Name	Keyword	Keyword Id	Match Type	Status	Placement Inclusion Type	Placement Bid Multiplier Type	Placement Bid Multiplier	Platform Bid Multiplier Type	Platform Bid Multiplier
+Keyword	Update	1111222233334444	555	Beds | Broad	Beds										washable dog bed	904	Exact	Disabled
+
+# Held back c1: Remove this negative by hand in Ad Center. Walmart has no file for negatives.
+# Held back c2: Remove this negative by hand in Ad Center. Walmart has no file for negatives.

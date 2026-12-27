@@ -1,0 +1,19 @@
+# microsoft-changes.csv
+[BOM]Type,Status,Id,Parent Id,Account ID,Campaign,Ad Group,Client Id,Keyword,Match Type,Bid,Name
+Format Version,,,,,,,,,,,6.0
+Ad Group Negative Keyword,Active,,555,180041,Beds | Broad,Beds,c1,free dog bed,Exact,,
+Ad Group Negative Keyword,Active,,666,180041,Beds | Auto,Auto,c1,free dog bed,Exact,,
+Campaign Negative Keyword,Active,,1111222233334444,180041,Beds | Broad,,c2,diy,Phrase,,
+Keyword,Active,,555,180041,Beds | Broad,Beds,c3,washable dog bed,Exact,1.25,
+Ad Group Negative Keyword,Active,,666,180041,Beds | Auto,Auto,c3,washable dog bed,Exact,,
+Keyword,,777,555,180041,,,c4,,,0.77,
+Keyword,,778,555,180041,,,c5,,,0.90,
+
+# microsoft-changes-undo.csv
+[BOM]Type,Status,Id,Parent Id,Account ID,Campaign,Ad Group,Client Id,Keyword,Match Type,Bid,Name
+Format Version,,,,,,,,,,,6.0
+Keyword,,777,555,180041,,,c4,,,1.10,
+Keyword,,778,555,180041,,,c5,,,delete_value,
+
+# Note: Bulk uploads in Microsoft's web page are only open to customers who have a Microsoft account manager. Other accounts can use Import from file, which asks you to match the columns.
+# Note: Microsoft gives new negatives and keywords their IDs after the upload. To undo those, download a new bulk file afterwards and import it here.

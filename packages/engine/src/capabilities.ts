@@ -4,8 +4,11 @@ import type { MatchType, Platform } from './types.ts';
 export interface Capability {
   readonly negativeExact: boolean;
   readonly negativePhrase: boolean;
-  /** Where a negative can live. */
-  readonly negativeLevels: readonly ('adGroup' | 'campaign')[];
+  /**
+   * Where a word block goes. Campaign level covers ad groups added later, but only some platforms
+   * document a way to upload it, and Sponsored Brands has no such level at all.
+   */
+  readonly phraseLevel: (adProduct: string) => 'campaign' | 'adGroup';
   readonly addExactKeyword: boolean;
   readonly bidMatchTypes: readonly MatchType[];
   /** Block the search at its source when it becomes an exact keyword. */
@@ -16,7 +19,7 @@ export const CAPABILITIES: Record<Platform, Capability> = {
   amazon: {
     negativeExact: true,
     negativePhrase: true,
-    negativeLevels: ['adGroup', 'campaign'],
+    phraseLevel: (p) => (/brand/i.test(p) ? 'adGroup' : 'campaign'),
     addExactKeyword: true,
     bidMatchTypes: ['exact', 'phrase', 'broad', 'auto', 'product'],
     blockSourceOnPromote: true,
@@ -24,7 +27,7 @@ export const CAPABILITIES: Record<Platform, Capability> = {
   walmart: {
     negativeExact: true,
     negativePhrase: true,
-    negativeLevels: ['adGroup', 'campaign'],
+    phraseLevel: () => 'adGroup',
     addExactKeyword: true,
     bidMatchTypes: ['exact', 'phrase', 'broad'],
     blockSourceOnPromote: true,
@@ -32,7 +35,7 @@ export const CAPABILITIES: Record<Platform, Capability> = {
   google: {
     negativeExact: true,
     negativePhrase: true,
-    negativeLevels: ['adGroup', 'campaign'],
+    phraseLevel: () => 'adGroup',
     addExactKeyword: true,
     bidMatchTypes: ['exact', 'phrase', 'broad'],
     blockSourceOnPromote: false,
@@ -40,7 +43,7 @@ export const CAPABILITIES: Record<Platform, Capability> = {
   microsoft: {
     negativeExact: true,
     negativePhrase: true,
-    negativeLevels: ['adGroup', 'campaign'],
+    phraseLevel: () => 'campaign',
     addExactKeyword: true,
     bidMatchTypes: ['exact', 'phrase', 'broad'],
     blockSourceOnPromote: false,

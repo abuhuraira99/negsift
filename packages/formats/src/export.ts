@@ -30,7 +30,17 @@ export interface Withheld {
   readonly reason: string;
 }
 
+/** Changes a platform only takes by hand, laid out ready to paste. */
+export interface ManualList {
+  readonly title: string;
+  readonly how: string;
+  readonly lines: readonly string[];
+  /** The change behind each line, in the same order. */
+  readonly ids: readonly string[];
+}
+
 export interface ExportResult {
+  readonly manual: readonly ManualList[];
   readonly files: readonly ExportFile[];
   readonly undo: readonly ExportFile[];
   readonly rows: readonly UploadRow[];
@@ -46,3 +56,7 @@ export interface Exporter {
   readonly needsStructure: boolean;
   build(input: ExportInput): ExportResult;
 }
+
+/** A keyword with no bid of its own follows the ad group. No file format says how to give that back. */
+export const missingBidNote = (count: number): string =>
+  `${count === 1 ? 'One keyword' : `${count} keywords`} had no bid of ${count === 1 ? 'its' : 'their'} own and used the ad group's. The undo file can't restore that, so set ${count === 1 ? 'it' : 'them'} by hand if you need to go back.`;
