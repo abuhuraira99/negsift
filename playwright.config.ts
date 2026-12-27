@@ -13,8 +13,7 @@ export default defineConfig({
   use: { viewport: { width: 1440, height: 900 }, trace: 'retain-on-failure' },
   webServer: [
     {
-      command:
-        'npm run build -w @negsift/web && npm run preview -w @negsift/web -- --port 5192',
+      command: 'npm run build -w @negsift/web && npm run preview -w @negsift/web -- --port 5192',
       url: 'http://localhost:5192/app/',
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,

@@ -86,7 +86,7 @@ Measured on 520 invented ad accounts with planted problems and hidden true order
 
 | Way of choosing what to block | Planted waste found | Searches it would block | Blocked by mistake |
 | ----------------------------- | ------------------: | ----------------------: | -----------------: |
-| Negsift                     |               66.4% |                   2,686 |               2.6% |
+| Negsift                       |               66.4% |                   2,686 |               2.6% |
 | 20 clicks and no order        |               84.5% |                   8,496 |              27.8% |
 | 10 clicks and no order        |               84.5% |                  21,911 |              31.9% |
 
