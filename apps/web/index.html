@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-type="software" data-motion="kit">
+<html lang="en" data-type="software">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -92,18 +92,18 @@
               <p class="small">The panel runs the same code as the product. Move the sliders.</p>
             </div>
             <form class="try" id="try" aria-label="How sure is a search to lose money">
-              <label>
+              <label for="clicks">
                 <span>Clicks with no order <output id="clicks-out">10</output></span>
                 <input type="range" id="clicks" min="1" max="120" value="10" />
               </label>
-              <label>
+              <label for="usual">
                 <span
                   >Orders this shop usually gets from 100 clicks
                   <output id="usual-out">10</output></span
                 >
                 <input type="range" id="usual" min="1" max="20" value="10" />
               </label>
-              <label>
+              <label for="need">
                 <span
                   >Orders it needs from 100 clicks to break even
                   <output id="need-out">7</output></span
@@ -139,7 +139,7 @@
 
       <section class="section section--two" id="routine">
         <div class="wrap">
-          <h2>One weekly routine for every client</h2>
+          <h2>One weekly routine, from report to report</h2>
           <div class="steps">
             <article>
               <img
@@ -276,29 +276,29 @@
               <tbody>
                 <tr class="ours">
                   <th scope="row">Negsift</th>
-                  <td>71%</td>
-                  <td>3,423</td>
-                  <td>3.4%</td>
+                  <td>66%</td>
+                  <td>2,686</td>
+                  <td>2.6%</td>
                 </tr>
                 <tr>
                   <th scope="row">20 clicks and no order</th>
                   <td>85%</td>
-                  <td>8,572</td>
-                  <td>24.4%</td>
+                  <td>8,496</td>
+                  <td>27.8%</td>
                 </tr>
                 <tr>
                   <th scope="row">10 clicks and no order</th>
                   <td>85%</td>
-                  <td>21,979</td>
-                  <td>29.3%</td>
+                  <td>21,911</td>
+                  <td>31.9%</td>
                 </tr>
               </tbody>
             </table>
           </div>
           <p>
-            The click limits find more waste. They also block about one good search for every three
-            bad ones. Negsift needs history to work: with two weeks of data instead of eight, it
-            finds 15% of the planted waste and puts the rest on the watch list.
+            The click limits find more waste. They also block about one good search for every two or
+            three bad ones. Negsift needs history to work: with two weeks of data instead of
+            eight, it finds 5% of the planted waste. The rest waits on the watch list.
           </p>
         </div>
       </section>
@@ -343,10 +343,10 @@
               </dd>
             </div>
             <div>
-              <dt>What about several currencies?</dt>
+              <dt>What do I set up for each client?</dt>
               <dd>
-                Each ad account keeps its own currency. Amounts in two currencies are never added
-                together.
+                A target: ACOS, ROAS or cost per order. Add the profit margin if you know it. Launch
+                or brand campaigns can have their own target.
               </dd>
             </div>
           </dl>
@@ -359,8 +359,16 @@
         <div class="close">
           <h2>Open the sample workspace</h2>
           <p>Ten weeks of reports from six invented shops, ready to review.</p>
-          <a class="btn btn--primary btn--xl" href="./app/">Open the sample</a>
+          <a class="btn btn--primary" href="./app/">Open the sample</a>
         </div>
+        <img
+          class="shot close__shot"
+          src="./shots/report.webp"
+          width="880"
+          height="528"
+          loading="lazy"
+          alt="The start of a client report for one of the sample shops."
+        />
         <div class="foot">
           <p>
             Negsift, 2026. Open source under AGPL-3.0. Made by

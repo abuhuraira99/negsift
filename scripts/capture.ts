@@ -63,6 +63,7 @@ await save(`${LANDING}/review.webp`, page);
 await save(`${DOCS}/review.webp`, page);
 await page.keyboard.press('t');
 await page.getByRole('row').nth(4).click();
+await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 await settle();
 await save(`${LANDING}/table.webp`, page, { clip: { x: 0, y: 0, width: 1440, height: 620 } });
 await save(`${DOCS}/table.webp`, page);
