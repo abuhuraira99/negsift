@@ -26,7 +26,7 @@ export const MICROSOFT_FORMATS: readonly FormatSpec[] = [
     name: 'Search term report',
     columns: {
       day: ['Gregorian date', 'Day', 'Date'],
-      startDay: ['Week'],
+      week: ['Week'],
       term: ['Search term', 'Search query', 'Search terms'],
       campaign: ['Campaign', 'Campaign name'],
       campaignId: ['Campaign ID'],

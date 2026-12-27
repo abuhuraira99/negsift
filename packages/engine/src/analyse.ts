@@ -805,6 +805,7 @@ class AccountAnalysis {
       entry.place.settled += settledClicks(cell, this.#data.last, this.#settings.settlingDays);
     }
     for (const [key, { cell, place, removed }] of targets) {
+      if (this.#known.restingBids?.has(key)) continue;
       const { totals, settled } = place;
       if (settled < this.#settings.minClicksToBlock || protect(cell.target)) continue;
       const losing = this.#judge([place], totals, settled, 'target', 'loses');

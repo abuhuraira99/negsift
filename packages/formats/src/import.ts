@@ -310,7 +310,7 @@ export async function inspect(
         ? []
         : body.map((r) => r.cells[index] ?? '').filter((c) => !isEmptyCell(c));
     };
-    const dates = [...column('day'), ...column('startDay')];
+    const dates = [...column('day'), ...column('week'), ...column('startDay')];
     const dateOrder = dates.length > 0 ? inferDateOrder(dates) : 'ymd';
     const preamble = rows
       .slice(0, at)
@@ -350,7 +350,7 @@ export async function inspect(
       currency,
       decimalMark: inferDecimalMark([...column('cost'), ...column('sales'), ...column('orders')]),
       dateOrder,
-      grain: mapping.day === undefined ? 'period' : 'day',
+      grain: grainOf(mapping),
       advice: Object.entries(chosen?.advice ?? {})
         .filter(([field]) => mapping[field as Field] === undefined)
         .map(([, text]) => text),
@@ -367,6 +367,10 @@ export async function inspect(
   }
   return best;
 }
+
+/** Lines with their own day or week can be split by date. Lines that share one period can't. */
+const grainOf = (mapping: Mapping): 'day' | 'period' =>
+  mapping.day === undefined && mapping.week === undefined ? 'period' : 'day';
 
 export function missingFields(mapping: Mapping): Field[] {
   return REQUIRED.filter((f) => mapping[f] === undefined);
@@ -398,7 +402,10 @@ export async function* readReport(
   const { open } = await openFile(file);
   const { format, mapping, decimalMark, dateOrder, range } = options;
   const hasDay =
-    mapping.day !== undefined || mapping.startDay !== undefined || mapping.period !== undefined;
+    mapping.day !== undefined ||
+    mapping.week !== undefined ||
+    mapping.startDay !== undefined ||
+    mapping.period !== undefined;
   if (!hasDay && !range) {
     throw new ImportError('no_dates', 'This report has no dates. Enter the period it covers.');
   }
@@ -472,6 +479,13 @@ export async function* readReport(
       if (!parsed)
         return raw === '' ? 'There is no date.' : `The date can't be read: "${raw.slice(0, 40)}".`;
       day = parsed;
+    } else if (mapping.week !== undefined) {
+      const raw = cell(cells, 'week');
+      const parsed = parseDay(raw, dateOrder);
+      if (!parsed)
+        return raw === '' ? 'There is no week.' : `The week can't be read: "${raw.slice(0, 40)}".`;
+      day = parsed;
+      days = 7;
     } else if (mapping.startDay !== undefined) {
       const raw = cell(cells, 'startDay');
       const start = parseDay(raw, dateOrder);
@@ -595,7 +609,7 @@ export async function* readReport(
     warnings.push('No line has an order. Check that the right conversion column was exported.');
   if (wide > 0) warnings.push(`${wide} lines have more cells than the header.`);
   return {
-    grain: mapping.day === undefined ? 'period' : 'day',
+    grain: grainOf(mapping),
     rows,
     accepted,
     rejected,

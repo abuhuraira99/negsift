@@ -61,7 +61,12 @@ function matcher(action: Action): Matcher {
 }
 
 /**
- * Compares equal periods before and after each change, leaving out the upload day itself.
+ * Compares the periods before and after each change.
+ *
+ * Windows follow what the reports cover. Daily lines are compared day by day, with the upload day left out.
+ * Weekly lines can't be split, so a week that ends on the upload day counts as before, and a week with the
+ * upload in the middle counts as neither. "Before" reaches back until it covers as many days as "after".
+ *
  * It reports what happened next to the change. Season, price, stock and rivals move at the same time.
  */
 export function compareChanges(
@@ -81,35 +86,42 @@ export function compareChanges(
     const end = toEpochDay(fact.day) + fact.days - 1;
     if (end > (last.get(key) ?? -Infinity)) last.set(key, end);
   }
+  const spans = new Map([...byAccount].map(([key, rows]) => [key, coveredSpans(rows)]));
 
   return changes.map((change) => {
     const key = accountKey(change.platform, change.account, change.currency);
     const rows = byAccount.get(key) ?? [];
     const applied = toEpochDay(change.appliedOn);
-    const lastDay = (last.get(key) ?? applied) - settlingDays;
-    const length = Math.max(0, Math.min(MAX_WINDOW, lastDay - applied));
-    const windowLength = Math.max(length, MIN_AFTER);
-    const matches = matcher(change.action);
-    const sides = {
-      before: { start: applied - windowLength, end: applied - 1, days: new Set<number>() },
-      after: { start: applied + 1, end: applied + length, days: new Set<number>() },
+    const lastDay = Math.min((last.get(key) ?? applied) - settlingDays, applied + MAX_WINDOW);
+    const all = spans.get(key) ?? [];
+    const windows = {
+      after: pickWindow(
+        all.filter((s) => s.start > applied && s.end <= lastDay),
+        Infinity,
+      ),
+      before: { start: applied, end: applied, days: 0 },
     };
+    windows.before = pickWindow(
+      all.filter((s) => s.end < applied || (s.end === applied && s.end > s.start)).reverse(),
+      Math.max(windows.after.days, MIN_AFTER),
+    );
+    const matches = matcher(change.action);
     const own = { before: emptyTotals(), after: emptyTotals() };
     const rest = { before: emptyTotals(), after: emptyTotals() };
     for (const fact of rows) {
       const start = toEpochDay(fact.day);
       const end = start + fact.days - 1;
       for (const side of ['before', 'after'] as const) {
-        const w = sides[side];
-        if (start < w.start || end > w.end) continue;
-        for (let d = start; d <= end; d++) w.days.add(d);
+        const w = windows[side];
+        if (w.days === 0 || start < w.start || end > w.end) continue;
+        if (side === 'before' && start === applied) continue;
         addTo(matches(fact) ? own[side] : rest[side], fact);
       }
     }
     const side = (name: 'before' | 'after'): Side => ({
-      from: fromEpochDay(sides[name].start),
-      to: fromEpochDay(Math.max(sides[name].end, sides[name].start)),
-      days: sides[name].days.size,
+      from: fromEpochDay(windows[name].start),
+      to: fromEpochDay(windows[name].end),
+      days: windows[name].days,
       totals: own[name],
     });
     const before = side('before');
@@ -125,6 +137,37 @@ export function compareChanges(
       improved,
     };
   });
+}
+
+interface Span {
+  readonly start: number;
+  readonly end: number;
+}
+
+/** The distinct periods an account's lines cover, oldest first. */
+function coveredSpans(rows: readonly Fact[]): Span[] {
+  const seen = new Map<string, Span>();
+  for (const f of rows) {
+    const key = `${f.day}/${f.days}`;
+    if (seen.has(key)) continue;
+    const start = toEpochDay(f.day);
+    seen.set(key, { start, end: start + f.days - 1 });
+  }
+  return [...seen.values()].sort((a, b) => a.end - b.end || a.start - b.start);
+}
+
+/** Takes periods in order until they cover enough days. */
+function pickWindow(spans: readonly Span[], enough: number): Span & { days: number } {
+  const days = new Set<number>();
+  let start = Infinity;
+  let end = -Infinity;
+  for (const s of spans) {
+    if (days.size >= enough) break;
+    for (let d = s.start; d <= s.end; d++) days.add(d);
+    start = Math.min(start, s.start);
+    end = Math.max(end, s.end);
+  }
+  return days.size === 0 ? { start: 0, end: 0, days: 0 } : { start, end, days: days.size };
 }
 
 function improvement(before: Totals, after: Totals): number | null {

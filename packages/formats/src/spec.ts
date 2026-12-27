@@ -3,6 +3,7 @@ import type { MatchType, Platform } from '@negsift/engine';
 /** Everything an import can read from a report, whatever the platform calls it. */
 export const FIELDS = [
   'day',
+  'week',
   'startDay',
   'endDay',
   'period',
@@ -30,6 +31,7 @@ export type Field = (typeof FIELDS)[number];
 
 export const FIELD_NAMES: Record<Field, string> = {
   day: 'Date',
+  week: 'Week starting',
   startDay: 'Start date',
   endDay: 'End date',
   period: 'Date range',

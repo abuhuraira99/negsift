@@ -521,6 +521,29 @@ describe('before and after', () => {
     expect(c?.after.days).toBe(14);
   });
 
+  it('compares whole weeks when the reports are weekly, wherever the upload fell', () => {
+    const week = (from: number, clicks: number): Fact =>
+      fact({
+        term: 'free dog bed',
+        day: addDays('2026-11-16', from),
+        days: 7,
+        clicks,
+        costMicros: clicks * 1e6,
+      });
+    // Weeks end on the upload day itself.
+    const [edge] = compareChanges(
+      [week(-13, 20), week(-6, 30), fact({ day: addDays('2026-11-16', 1) })],
+      [change],
+    );
+    expect(edge).toMatchObject({ outcome: 'stopped', before: { days: 7 }, after: { days: 7 } });
+    expect(edge?.before.totals.clicks).toBe(30);
+    // The upload is in the middle of a week, so that week is left out of both sides.
+    const [middle] = compareChanges([week(-10, 20), week(-3, 30), week(4, 5)], [change]);
+    expect(middle?.before.totals.clicks).toBe(20);
+    expect(middle?.after.totals.clicks).toBe(5);
+    expect(middle?.outcome).toBe('reduced');
+  });
+
   it('notices when the search keeps spending', () => {
     const [c] = compareChanges(daily('free dog bed', -14, 14), [change]);
     expect(c?.outcome).toBe('still_spending');

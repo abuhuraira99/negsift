@@ -273,6 +273,8 @@ export interface Known {
   }[];
   /** Current bids by bidKey(). */
   readonly bids?: ReadonlyMap<string, number>;
+  /** Bids changed so recently that most of the evidence is from before the change, by bidKey(). */
+  readonly restingBids?: ReadonlySet<string>;
 }
 
 export interface AnalysisResult {

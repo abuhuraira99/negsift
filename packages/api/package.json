@@ -1,0 +1,17 @@
+{
+  "name": "@negsift/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./node": "./src/node.ts"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "@hono/node-server": "^2.2.0",
+    "hono": "^5.0.6",
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
+  }
+}

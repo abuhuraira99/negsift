@@ -34,7 +34,7 @@ export const GOOGLE_FORMATS: readonly FormatSpec[] = [
     adProduct: 'Search',
     columns: {
       day: ['Day', 'Date'],
-      startDay: ['Week'],
+      week: ['Week'],
       term: ['Search term', 'Search terms'],
       campaign: ['Campaign'],
       campaignId: ['Campaign ID'],
