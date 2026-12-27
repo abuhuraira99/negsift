@@ -98,6 +98,50 @@ const openImport = async (
   return row;
 };
 
+interface StoredRow extends ImportRow {
+  readonly importId: string;
+  readonly hiddenBy?: string;
+}
+
+/** Column arrays instead of one parameter per value, which is several times faster and has no size limit. */
+export async function insertFacts(
+  tx: Sql,
+  agencyId: string,
+  clientId: string,
+  accountId: string,
+  rows: readonly StoredRow[],
+): Promise<void> {
+  if (rows.length === 0) return;
+  const column = <T>(pick: (r: StoredRow) => T): T[] => rows.map(pick);
+  await tx.query(
+    `insert into facts (agency_id, client_id, account_id, import_id, hidden_by, row, day, days, ad_product, campaign, ad_group, target,
+       match_type, term, impressions, clicks, cost_micros, orders_milli, sales_micros)
+     select $1::uuid, $2::uuid, $3::uuid, * from unnest($4::uuid[], $5::uuid[], $6::int[], $7::date[], $8::int[], $9::text[], $10::text[], $11::text[], $12::text[],
+       $13::text[], $14::text[], $15::bigint[], $16::bigint[], $17::bigint[], $18::bigint[], $19::bigint[])`,
+    [
+      agencyId,
+      clientId,
+      accountId,
+      column((r) => r.importId),
+      column((r) => r.hiddenBy ?? null),
+      column((r) => r.row),
+      column((r) => r.fact.day),
+      column((r) => r.fact.days),
+      column((r) => r.fact.adProduct),
+      column((r) => r.fact.campaign),
+      column((r) => r.fact.adGroup),
+      column((r) => r.fact.target),
+      column((r) => r.fact.matchType),
+      column((r) => r.fact.term),
+      column((r) => r.fact.impressions),
+      column((r) => r.fact.clicks),
+      column((r) => r.fact.costMicros),
+      column((r) => r.fact.ordersMilli),
+      column((r) => r.fact.salesMicros),
+    ],
+  );
+}
+
 /** Stores a batch of lines, out of sight until the import is finished. */
 export async function addRows(
   tx: Sql,
@@ -108,35 +152,13 @@ export async function addRows(
   rejects: readonly { row: number; reason: string; text: string }[],
 ): Promise<void> {
   const { account_id } = await openImport(tx, clientId, importId);
-  if (rows.length > 0) {
-    const column = <T>(pick: (r: ImportRow) => T): T[] => rows.map(pick);
-    await tx.query(
-      `insert into facts (agency_id, client_id, account_id, import_id, hidden_by, row, day, days, ad_product, campaign, ad_group, target,
-         match_type, term, impressions, clicks, cost_micros, orders_milli, sales_micros)
-       select $1::uuid, $2::uuid, $3::uuid, $4::uuid, $4::uuid, * from unnest($5::int[], $6::date[], $7::int[], $8::text[], $9::text[], $10::text[], $11::text[],
-         $12::text[], $13::text[], $14::bigint[], $15::bigint[], $16::bigint[], $17::bigint[], $18::bigint[])`,
-      [
-        scope.agencyId,
-        clientId,
-        account_id,
-        importId,
-        column((r) => r.row),
-        column((r) => r.fact.day),
-        column((r) => r.fact.days),
-        column((r) => r.fact.adProduct),
-        column((r) => r.fact.campaign),
-        column((r) => r.fact.adGroup),
-        column((r) => r.fact.target),
-        column((r) => r.fact.matchType),
-        column((r) => r.fact.term),
-        column((r) => r.fact.impressions),
-        column((r) => r.fact.clicks),
-        column((r) => r.fact.costMicros),
-        column((r) => r.fact.ordersMilli),
-        column((r) => r.fact.salesMicros),
-      ],
-    );
-  }
+  await insertFacts(
+    tx,
+    scope.agencyId,
+    clientId,
+    account_id,
+    rows.map((r) => ({ ...r, importId, hiddenBy: importId })),
+  );
   if (rejects.length > 0) {
     await tx.query(
       `insert into import_rejects (agency_id, client_id, import_id, row, reason, text)

@@ -262,13 +262,18 @@ export async function runAnalysis(
   tx: Sql,
   scope: Scope,
   clientId: string,
+  /** Lines already in memory, exactly as stored. Saves the sample builder from reading back what it just wrote. */
+  inMemory?: Iterable<Fact>,
 ): Promise<AnalysisResult | null> {
   await tx.query('select pg_advisory_xact_lock(hashtext($1))', [`run:${clientId}`]);
   const { accounts, structures, known, settings } = await load(tx, clientId);
   const from = await evidenceStart(tx, clientId);
   const rules = (await getRules(tx, clientId)).filter((r) => r.enabled);
   const collector = new Collector();
-  if (from) await eachFact(tx, clientId, accounts, { from, structures }, (f) => collector.add(f));
+  if (from && inMemory) {
+    for (const f of inMemory) if (f.day >= from) collector.add(f);
+  } else if (from)
+    await eachFact(tx, clientId, accounts, { from, structures }, (f) => collector.add(f));
   const result = analyse(collector, settings, { known, rules });
   await syncQueue(tx, scope, clientId, result.suggestions);
   const { suggestions, ...rest } = result;

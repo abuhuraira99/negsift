@@ -1,5 +1,5 @@
 import { addDays, DEFAULT_SETTINGS, weekStart } from '@negsift/engine';
-import type { Day, Fact } from '@negsift/engine';
+import type { Day, Fact, Platform } from '@negsift/engine';
 import { readStructure } from '@negsift/formats';
 import {
   AGENCY_NAME,
@@ -17,7 +17,7 @@ import type { Db, Role, Scope, Sql } from './db.ts';
 import { decide, getQueue } from './decisions.ts';
 import { ApiError, notFound } from './errors.ts';
 import { createExport, markUploaded } from './exports.ts';
-import { addRows, beginImport, finishImport, saveSetup } from './imports.ts';
+import { insertFacts, saveSetup } from './imports.ts';
 import { createReport, updateReport } from './reports.ts';
 import { newToken } from './security.ts';
 
@@ -41,7 +41,8 @@ const worldFor = (client: ClientSpec, account: AccountSpec): World => {
   return world;
 };
 
-async function insertWeek(
+/** Writes whole weeks at once, one import record per week, leaving the same rows a real import would. */
+async function insertWeeks(
   tx: Sql,
   scope: Scope,
   clientId: string,
@@ -49,32 +50,54 @@ async function insertWeek(
   world: World,
   facts: readonly Fact[],
 ): Promise<void> {
-  const name = reportFile(world, facts.slice(0, 1)).name.replace(
-    /\d{4}-\d{2}-\d{2}/,
-    addDays(facts[0]?.day ?? '', facts[0]?.days === 7 ? 6 : 0),
+  const weeks = [...Map.groupBy(facts, (f) => weekStart(f.day)).entries()].sort(([a], [b]) =>
+    a < b ? -1 : 1,
   );
-  const { id } = await beginImport(tx, scope, clientId, {
+  const template = reportFile(world, facts.slice(0, 1)).name;
+  const { platform } = world.account;
+  const imports = weeks.map(([monday, list], n) => ({
+    n,
+    from: monday,
+    to: addDays(monday, 6),
+    name: template.replace(/\d{4}-\d{2}-\d{2}/, addDays(monday, 6)),
+    hash: `sample-${newToken()}`,
+    bytes: list.length * 160,
+    rows: list.length,
+    cost: list.reduce((sum, f) => sum + f.costMicros, 0),
+  }));
+  const made = await tx.query<{ id: string; name: string }>(
+    `insert into imports (agency_id, client_id, account_id, kind, status, format_id, file_name, file_hash, bytes, grain, range_from, range_to, products, rows, accepted, cost_micros, created_by, created_at)
+     select $1, $2, $3, 'report', 'ready', $4, r.name, r.hash, r.bytes, $5, r."from", r."to", $6, r.rows, r.rows, r.cost, $7, (r."to" + 1)::timestamp at time zone 'UTC' + interval '9 hours'
+     from jsonb_to_recordset($8::jsonb) as r(n int, "from" date, "to" date, name text, hash text, bytes bigint, rows int, cost bigint) order by r.n returning id, file_name as name`,
+    [
+      scope.agencyId,
+      clientId,
+      accountId,
+      FORMAT[platform],
+      world.account.grain === 1 ? 'day' : 'period',
+      [facts[0]?.adProduct ?? ''],
+      scope.userId,
+      JSON.stringify(imports),
+    ],
+  );
+  const ids = new Map(imports.map((i) => [i.n, made.find((m) => m.name === i.name)?.id]));
+  await insertFacts(
+    tx,
+    scope.agencyId,
+    clientId,
     accountId,
-    formatId: 'sample',
-    fileName: name,
-    fileHash: `sample-${newToken()}`,
-    bytes: facts.length * 160,
-  });
-  const rows = facts.map((fact, i) => ({ row: i + 2, fact }));
-  for (let i = 0; i < rows.length; i += 4000)
-    await addRows(tx, scope, clientId, id, rows.slice(i, i + 4000), []);
-  await finishImport(tx, scope, clientId, id, {
-    grain: world.account.grain === 1 ? 'day' : 'period',
-    statedCostMicros: null,
-    warnings: [],
-    rows: rows.length,
-  });
+    weeks.flatMap(([, list], n) =>
+      list.map((fact, i) => ({ importId: ids.get(n) ?? '', row: i + 2, fact })),
+    ),
+  );
 }
 
-const byWeek = (facts: readonly Fact[]): Fact[][] =>
-  [...Map.groupBy(facts, (f) => weekStart(f.day)).entries()]
-    .sort(([a], [b]) => (a < b ? -1 : 1))
-    .map(([, list]) => list);
+const FORMAT: Record<Platform, string> = {
+  amazon: 'amazon-unified',
+  walmart: 'walmart-keyword',
+  google: 'google-search-terms',
+  microsoft: 'microsoft-search-terms',
+};
 
 export interface SampleOptions {
   /** The visitor's date. History ends on the last full week before it. */
@@ -141,6 +164,7 @@ export async function createSample(
       const analyst = scopeOf('analyst', `${addDays(changeDay, 1)}T09:10:00Z`);
       const approver = scopeOf('approver', `${addDays(changeDay, 1)}T10:25:00Z`);
       const accounts: { id: string; world: World }[] = [];
+      const lines: Fact[] = [];
       for (const a of spec.accounts) {
         const [row] = await tx.query<{ id: string }>(
           'insert into accounts (agency_id, client_id, platform, label, currency, time_zone) values ($1, $2, $3, $4, $5, $6) returning id',
@@ -149,13 +173,12 @@ export async function createSample(
         if (!row) throw new Error('sample account not created');
         const world = worldFor(spec, a);
         accounts.push({ id: row.id, world });
-        for (const week of byWeek(
-          simulate(world, { from: start, days: 7 * WEEKS_BEFORE, seed: SEED }),
-        ))
-          await insertWeek(tx, analyst, client.id, row.id, world, week);
+        const facts = simulate(world, { from: start, days: 7 * WEEKS_BEFORE, seed: SEED });
+        await insertWeeks(tx, analyst, client.id, row.id, world, facts);
+        for (const f of facts) lines.push({ ...f, account: row.id });
         await importSetup(tx, analyst, client.id, row.id, setupFile(world));
       }
-      await runAnalysis(tx, analyst, client.id);
+      await runAnalysis(tx, analyst, client.id, lines);
 
       // Last month's decisions: about half of the clearest suggestions were approved.
       const queue = await getQueue(tx, client.id, ['open']);
@@ -215,15 +238,15 @@ export async function createSample(
           jumpFrom: addDays(historyEnd, -6),
           changes: changes.get(id) ?? [],
         });
-        for (const week of byWeek(later))
-          await insertWeek(
-            tx,
-            scopeOf('analyst', `${addDays(historyEnd, 1)}T08:55:00Z`),
-            client.id,
-            id,
-            world,
-            week,
-          );
+        await insertWeeks(
+          tx,
+          scopeOf('analyst', `${addDays(historyEnd, 1)}T08:55:00Z`),
+          client.id,
+          id,
+          world,
+          later,
+        );
+        for (const f of later) lines.push({ ...f, account: id });
         await importSetup(
           tx,
           scopeOf('analyst', `${addDays(historyEnd, 1)}T09:00:00Z`),
@@ -250,7 +273,7 @@ export async function createSample(
           ],
         );
       }
-      await runAnalysis(tx, scopeOf('analyst'), client.id);
+      await runAnalysis(tx, scopeOf('analyst'), client.id, lines);
       if (n < 2) {
         const report = await createReport(
           tx,
