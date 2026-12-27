@@ -2,8 +2,8 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import type { QueueRow } from '@negsift/api';
 import type { Action } from '@negsift/engine';
-import { minorDigits } from '@negsift/engine';
-import { KIND_NAMES } from '../lib/format.ts';
+import { clickCost, minorDigits } from '@negsift/engine';
+import { cash, KIND_NAMES } from '../lib/format.ts';
 import { Button, Dialog, messageOf, Note } from '../ui/ui.tsx';
 import { actionOf } from './Ticket.tsx';
 
@@ -60,6 +60,10 @@ export function Edit({
     }
   };
 
+  const usual =
+    (original.type === 'bid' ? original.fromMicros : null) ?? clickCost(row.data.evidence.totals);
+  const typed = Number(bid.replace(',', '.')) * 1e6;
+  const times = usual > 0 ? typed / usual : 1;
   const bidField = (
     <label className="field">
       <span>New bid</span>
@@ -74,6 +78,17 @@ export function Edit({
         />
         {currency}
       </span>
+      <small>
+        {original.type === 'bid' && original.fromMicros !== null
+          ? `The bid is ${cash(usual, currency)} now.`
+          : `A click costs ${cash(usual, currency)} on average now.`}
+      </small>
+      {(times > 1.5 || times < 0.5) && typed > 0 && (
+        <Note tone="warn">
+          That is {times > 1 ? `${times.toFixed(1)} times` : `${Math.round(times * 100)}% of`} what
+          it is now. Check it before you save.
+        </Note>
+      )}
     </label>
   );
 

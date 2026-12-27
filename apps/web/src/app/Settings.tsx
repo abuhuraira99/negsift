@@ -36,6 +36,7 @@ const number = (text: string): number => Number(text.replace(',', '.'));
 function Goals({ client }: { client: Client }): ReactNode {
   const [s, setS] = useState<ClientSettings>(client.settings);
   const { goal } = s;
+  const currency = client.accounts[0]?.currency ?? 'USD';
   const [target, setTarget] = useState(
     goal.kind === 'acos'
       ? percentText(goal.target)
@@ -43,12 +44,21 @@ function Goals({ client }: { client: Client }): ReactNode {
         ? String(goal.target)
         : String(goal.targetMicros / 1e6),
   );
+  const unit = goal.kind === 'acos' ? '%' : goal.kind === 'roas' ? 'x' : currency;
+  const [own, setOwn] = useState(() =>
+    s.campaignTargets.map((t) => ({
+      contains: t.contains,
+      target:
+        goal.kind === 'acos'
+          ? percentText(t.target)
+          : String(goal.kind === 'cpa' ? t.target / 1e6 : t.target),
+    })),
+  );
   const [margin, setMargin] = useState(s.margin === null ? '' : percentText(s.margin));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const refresh = useRefresh();
   const toast = useToast();
-  const currency = client.accounts[0]?.currency ?? 'USD';
 
   const save = async (): Promise<void> => {
     const value = number(target);
@@ -56,9 +66,21 @@ function Goals({ client }: { client: Client }): ReactNode {
     if (!(value > 0)) return setError('Enter a target above zero.');
     if (share !== null && !(share > 0 && share < 1))
       return setError('Margin is a percentage between 1 and 99.');
+    const named = own.filter((t) => t.contains.trim() !== '');
+    if (named.some((t) => !(number(t.target) > 0)))
+      return setError('Enter a target above zero for each campaign.');
     const next: ClientSettings = {
       ...s,
       margin: share,
+      campaignTargets: named.map((t) => ({
+        contains: t.contains.trim(),
+        target:
+          goal.kind === 'acos'
+            ? number(t.target) / 100
+            : goal.kind === 'cpa'
+              ? Math.round(number(t.target) * 1e6)
+              : number(t.target),
+      })),
       goal:
         goal.kind === 'acos'
           ? { kind: 'acos', target: value / 100 }
@@ -90,6 +112,8 @@ function Goals({ client }: { client: Client }): ReactNode {
             : { kind, targetMicros: 20_000_000, currency },
     });
     setTarget(start);
+    // The other targets were in the old unit.
+    setOwn([]);
   };
   return (
     <form className="sheet form" onSubmit={(e) => (e.preventDefault(), void save())}>
@@ -125,7 +149,7 @@ function Goals({ client }: { client: Client }): ReactNode {
               value={target}
               onChange={(e) => setTarget(e.target.value)}
             />
-            {goal.kind === 'acos' ? '%' : goal.kind === 'roas' ? 'x' : currency}
+            {unit}
           </span>
         </label>
         {goal.kind !== 'cpa' && (
@@ -142,11 +166,52 @@ function Goals({ client }: { client: Client }): ReactNode {
               %
             </span>
             <small>
-              A search is only blocked when it loses money at this margin. Without it, your target
-              is the limit.
+              A search is only blocked when it loses money at this margin. Without it, a search is
+              blocked only when it costs more than twice the target.
             </small>
           </label>
         )}
+      </div>
+      <div className="field">
+        <span>Campaigns with their own target</span>
+        {own.map((t, i) => (
+          <div key={i} className="own-target">
+            <input
+              className="input"
+              aria-label="Campaign name contains"
+              placeholder="Name contains, for example Launch"
+              value={t.contains}
+              maxLength={200}
+              onChange={(e) =>
+                setOwn(own.map((x, n) => (n === i ? { ...x, contains: e.target.value } : x)))
+              }
+            />
+            <span className="with-unit">
+              <input
+                className="input"
+                inputMode="decimal"
+                aria-label={`Target for campaigns containing ${t.contains || 'this text'}`}
+                value={t.target}
+                onChange={(e) =>
+                  setOwn(own.map((x, n) => (n === i ? { ...x, target: e.target.value } : x)))
+                }
+              />
+              {unit}
+            </span>
+            <Button small kind="plain" onClick={() => setOwn(own.filter((_, n) => n !== i))}>
+              Remove
+            </Button>
+          </div>
+        ))}
+        <div>
+          <Button small onClick={() => setOwn([...own, { contains: '', target }])}>
+            Add a campaign target
+          </Button>
+        </div>
+        <small>
+          For launch, brand or clearance campaigns. A search that runs in several campaigns is
+          judged by the most generous target among them.
+        </small>
       </div>
       <h2>Never touch these</h2>
       <div className="field">
@@ -230,7 +295,10 @@ function Goals({ client }: { client: Client }): ReactNode {
             />
             days
           </span>
-          <small>Newer clicks aren't held against a search. Works with daily reports.</small>
+          <small>
+            Newer clicks aren't held against a search, and bid results wait this long. Weekly lines
+            are spread over their days.
+          </small>
         </label>
       </div>
       {error && <Note tone="bad">{error}</Note>}

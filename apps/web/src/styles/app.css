@@ -533,7 +533,7 @@
 .grid-head,
 .grid-row {
   display: grid;
-  grid-template-columns: 40px minmax(180px, 1fr) 118px 128px 64px 68px 72px 96px 62px;
+  grid-template-columns: 40px minmax(170px, 1fr) 108px 132px 112px 56px 62px 66px 100px 54px;
   gap: 0 0.5rem;
   align-items: center;
   padding-right: 1.25rem;
@@ -554,6 +554,16 @@
   height: 42px;
   border-bottom: 1px solid var(--line);
   cursor: pointer;
+}
+.num-left {
+  font-variant-numeric: tabular-nums;
+}
+.own-target {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 130px auto;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 0.5rem;
 }
 .grid-row .box {
   display: grid;
@@ -842,10 +852,10 @@
   }
   .grid-head,
   .grid-row {
-    grid-template-columns: 40px minmax(160px, 1fr) 112px 60px 60px 66px 92px 58px;
+    grid-template-columns: 40px minmax(140px, 1fr) 104px 126px 54px 58px 62px 96px 50px;
   }
-  .grid-head > :nth-child(4),
-  .grid-row > :nth-child(4) {
+  .grid-head > :nth-child(5),
+  .grid-row > :nth-child(5) {
     display: none;
   }
 }
@@ -917,13 +927,14 @@
     display: none;
   }
   .grid-row {
-    grid-template-columns: 40px minmax(0, 1fr) 84px 48px;
+    grid-template-columns: 40px minmax(0, 1fr) 92px 48px;
   }
   .grid-row > :nth-child(3),
   .grid-row > :nth-child(4),
   .grid-row > :nth-child(5),
   .grid-row > :nth-child(6),
-  .grid-row > :nth-child(7) {
+  .grid-row > :nth-child(7),
+  .grid-row > :nth-child(8) {
     display: none;
   }
   .page {
@@ -1081,6 +1092,7 @@
   height: 100%;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
+  row-gap: 4px;
   align-items: end;
   text-align: center;
   font-size: 0.8125rem;
@@ -1098,7 +1110,7 @@
   display: block;
   width: 100%;
   max-width: 44px;
-  margin: 3px auto;
+  margin: 0 auto;
   border-radius: 4px 4px 0 0;
   background: var(--ink);
   min-height: 2px;
@@ -1231,11 +1243,11 @@
   background: var(--red);
 }
 .report-changes td:first-child {
-  width: 52%;
+  width: 48%;
 }
 .report-changes td:nth-child(4) {
   white-space: normal;
-  min-width: 110px;
+  min-width: 140px;
 }
 .report footer {
   border-top: 1px solid var(--line);
@@ -1312,7 +1324,11 @@
     padding: 0;
     border-radius: 0;
     font-size: 10.5pt;
-    gap: 7mm;
+    /* A grid that is cut across pages can print one part over another. Blocks can't. */
+    display: block;
+  }
+  .report > * + * {
+    margin-top: 7mm;
   }
   .report,
   .report * {
@@ -1323,6 +1339,7 @@
     break-after: avoid;
   }
   .report tr,
+  .report section > .small-table:not(.report-changes),
   .report figure,
   .report-ticket {
     break-inside: avoid;

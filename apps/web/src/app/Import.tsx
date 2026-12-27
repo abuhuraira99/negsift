@@ -226,8 +226,8 @@ function Prepared({
     FORMATS.find((f) => f.id === look?.formatId);
   const platform: Platform | undefined = setup?.platform ?? format?.platform;
   const fitting = client.accounts.filter((a) => a.platform === platform);
-  const likely =
-    (look?.currency && fitting.find((a) => a.currency === look.currency)) || fitting[0];
+  // A file in another currency belongs to an account that isn't here yet.
+  const likely = look?.currency ? fitting.find((a) => a.currency === look.currency) : fitting[0];
   const [accountId, setAccountId] = useState(likely?.id ?? 'new');
   const account = client.accounts.find((a) => a.id === accountId);
   const [label, setLabel] = useState(platform ? PLATFORM_SHORT[platform] : '');
@@ -345,6 +345,12 @@ function Prepared({
       {format && 'note' in format && format.note && <Note tone="warn">{format.note}</Note>}
       {look?.caution && <Note tone="warn">{look.caution}</Note>}
       {look && look.advice.length > 0 && <Note>{look.advice.join(' ')}</Note>}
+      {look?.currency && account && account.currency !== look.currency && (
+        <Note tone="bad">
+          This file is in {look.currency}, but {account.label} uses {account.currency}. Choose
+          another account or add a new one.
+        </Note>
+      )}
       <div className="choices">
         <label className="field">
           <span>Ad account</span>
@@ -475,7 +481,10 @@ function Prepared({
           <Button
             kind="main"
             disabled={
-              missing.length > 0 || (noDates && !choice?.range) || !/^[A-Z]{3}$/.test(money)
+              missing.length > 0 ||
+              (noDates && !choice?.range) ||
+              !/^[A-Z]{3}$/.test(money) ||
+              (!!look?.currency && !!account && account.currency !== look.currency)
             }
             onClick={() => void run()}
           >

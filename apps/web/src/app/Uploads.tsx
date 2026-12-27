@@ -368,6 +368,7 @@ function Made({
       )}
       {marking && (
         <MarkUploaded
+          sample={sample}
           // Sample reports end last week, so that is when a sample upload has to happen to show up in the next one.
           first={
             sample
@@ -391,10 +392,12 @@ function Made({
 
 function MarkUploaded({
   first,
+  sample,
   onDone,
   onClose,
 }: {
   first: string;
+  sample: boolean;
   onDone: (on: string) => void;
   onClose: () => void;
 }): ReactNode {
@@ -422,6 +425,8 @@ function MarkUploaded({
         <small>
           Results compare the days before this one with the days after it. Leave this until the
           platform has accepted the file.
+          {sample &&
+            " The sample reports end on this day, so the sample pretends you uploaded it then. That way next week's report shows what changed."}
         </small>
       </label>
     </Dialog>

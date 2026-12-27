@@ -238,7 +238,13 @@ export function Loaded<T>({
     );
   }
   return (
-    <div className="stack" style={{ padding: '1.25rem' }} aria-busy="true" aria-label="Loading">
+    <div
+      role="status"
+      className="stack"
+      style={{ padding: '1.25rem' }}
+      aria-busy="true"
+      aria-label="Loading"
+    >
       {Array.from({ length: lines }, (_, i) => (
         <div key={i} className="bone" style={{ height: 20, width: `${90 - ((i * 17) % 40)}%` }} />
       ))}

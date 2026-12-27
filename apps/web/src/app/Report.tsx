@@ -9,10 +9,12 @@ import { api } from '../lib/api.ts';
 import {
   cash,
   count,
+  beforeAndNow,
   efficiency,
   efficiencyName,
   formatDay,
   orderCount,
+  plainTarget,
   plural,
 } from '../lib/format.ts';
 import { OUTCOMES, stopped, weekly } from '../lib/outcome.ts';
@@ -134,8 +136,9 @@ function Sheet({ client, saved, me }: { client: Client; saved: Saved; me: Me }):
           <section className="ticket report-ticket">
             {sums.map((s) => (
               <p key={s.currency}>
-                We cut off searches that were losing <b>{cash(s.before, s.currency)} a week</b>. In
-                those places they have cost {cash(s.after, s.currency)} a week since.
+                We cut off searches that cost <b>{cash(s.before, s.currency)} a week</b> and didn't
+                pay for themselves. In those places they have cost {cash(s.after, s.currency)} a
+                week since.
               </p>
             ))}
           </section>
@@ -147,6 +150,12 @@ function Sheet({ client, saved, me }: { client: Client; saved: Saved; me: Me }):
             <section key={a.label}>
               <h2>{a.label}</h2>
               <Compare now={a.now} before={a.before} data={d} currency={a.currency} />
+              {(a.cutMicros ?? 0) > 0 && (
+                <p className="soft">
+                  Another {cash(a.cutMicros ?? 0, a.currency)} is in weekly lines that start before
+                  or end after this period, so it is not counted here.
+                </p>
+              )}
               <WeekBars
                 weeks={a.weeks}
                 currency={a.currency}
@@ -233,7 +242,7 @@ function Sheet({ client, saved, me }: { client: Client; saved: Saved; me: Me }):
           )}
           {d.pending > 0 && (
             <p style={{ marginTop: '0.75rem' }}>
-              {plural(d.pending, 'suggestion')} are waiting for a decision.
+              We are checking {plural(d.pending, 'more possible change')}.
             </p>
           )}
         </section>
@@ -337,6 +346,10 @@ function WeekBars({
   );
 }
 
+/** The largest changes tell the story. The full list is in the workspace. */
+const SHOWN = 8;
+const spent = (r: Result): number => Math.max(weekly(r, 'before'), weekly(r, 'after'));
+
 const addWeek = (day: string): string =>
   new Date(Date.parse(`${day}T00:00:00Z`) + 7 * 86_400_000).toISOString().slice(0, 10);
 
@@ -350,6 +363,9 @@ function Changes({
   data: ReportData;
 }): ReactNode {
   if (rows.length === 0) return null;
+  const shown = rows
+    .toSorted((a, b) => (a.currency === b.currency ? spent(b) - spent(a) : 0))
+    .slice(0, SHOWN);
   return (
     <>
       <h3>{title}</h3>
@@ -363,15 +379,16 @@ function Changes({
           </tr>
         </thead>
         <tbody>
-          {rows.map((r) => (
+          {shown.map((r) => (
             <tr key={`${r.id}/${r.uploadedOn}`}>
               <td>
-                <b>{r.subject}</b>
+                <b>{plainTarget(r.subject)}</b>
                 <div className="soft">
-                  {r.action.type === 'bid' && r.action.fromMicros !== null
-                    ? `Bid ${cash(r.action.fromMicros, r.currency)} to ${cash(r.action.toMicros, r.currency)} in ${r.action.campaign}. `
-                    : ''}
-                  {r.reason}
+                  {r.action.type === 'bid'
+                    ? `Bid ${r.action.fromMicros === null ? '' : `${cash(r.action.fromMicros, r.currency)} `}to ${cash(r.action.toMicros, r.currency)} in ${r.action.campaign}`
+                    : r.action.type === 'keyword'
+                      ? `Now has its own bid of ${cash(r.action.bidMicros, r.currency)}`
+                      : r.reason}
                 </div>
               </td>
               <td>{cash(weekly(r, 'before'), r.currency)}</td>
@@ -380,8 +397,7 @@ function Changes({
                 {OUTCOMES[r.outcome]}
                 {r.action.type !== 'negative' && r.outcome !== 'waiting' && (
                   <div className="soft" style={{ fontWeight: 450 }}>
-                    {efficiencyName(data.goal)} {efficiency(r.before.totals, data.goal, r.currency)}
-                    , now {efficiency(r.after.totals, data.goal, r.currency)}
+                    {beforeAndNow(r, data.goal)}
                   </div>
                 )}
               </td>
@@ -389,6 +405,12 @@ function Changes({
           ))}
         </tbody>
       </table>
+      {rows.length > shown.length && (
+        <p className="soft">
+          And {rows.length - shown.length} smaller{' '}
+          {rows.length - shown.length === 1 ? 'one' : 'ones'}.
+        </p>
+      )}
     </>
   );
 }

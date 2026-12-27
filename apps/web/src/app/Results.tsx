@@ -5,7 +5,7 @@ import { Link } from 'wouter';
 import type { Result } from '@negsift/api';
 import type { Outcome } from '@negsift/engine';
 import { api } from '../lib/api.ts';
-import { cash, efficiency, efficiencyName, formatDay, plural } from '../lib/format.ts';
+import { beforeAndNow, cash, formatDay, plainTarget, plural } from '../lib/format.ts';
 import { OUTCOMES, stopped, weekly } from '../lib/outcome.ts';
 import type { Client } from '../lib/types.ts';
 import { Loaded, Note, Price } from '../ui/ui.tsx';
@@ -58,8 +58,9 @@ export default function Results({ client }: { client: Client }): ReactNode {
                   <div>
                     <h2>{plural(s.changes, 'block')} at work</h2>
                     <p style={{ marginTop: '0.5rem' }}>
-                      These searches used to cost {cash(s.before, s.currency)} a week. Since the
-                      upload they cost {cash(s.after, s.currency)}.
+                      Where they were blocked, these searches used to cost{' '}
+                      {cash(s.before, s.currency)} a week. Since the upload they cost{' '}
+                      {cash(s.after, s.currency)} there. Some may still run in a campaign you kept.
                     </p>
                   </div>
                   <Price text={cash(s.before - s.after, s.currency)} label="less a week on them" />
@@ -120,7 +121,7 @@ function Row({ r, client }: { r: Result; client: Client }): ReactNode {
   return (
     <article className="result">
       <div>
-        <h3>{r.subject}</h3>
+        <h3>{plainTarget(r.subject)}</h3>
         <p>
           {what}
           {a.type === 'bid' ? ` in ${a.campaign}` : ''}, {formatDay(r.uploadedOn, false)},{' '}
@@ -152,10 +153,12 @@ function Row({ r, client }: { r: Result; client: Client }): ReactNode {
         {OUTCOMES[r.outcome]}
         <div className="soft" style={{ fontWeight: 450 }}>
           {waiting
-            ? `${plural(r.after.days, 'day')} so far`
+            ? a.type === 'negative' || client.settings.settlingDays === 0
+              ? `${plural(r.after.days, 'day')} so far`
+              : `${plural(r.after.days, 'day')} so far. Late orders are still coming in`
             : a.type === 'negative'
               ? `${plural(r.after.days, 'day')} each side`
-              : `${efficiencyName(goal)} ${efficiency(r.before.totals, goal, r.currency)}, now ${efficiency(r.after.totals, goal, r.currency)}`}
+              : beforeAndNow(r, goal)}
         </div>
       </div>
     </article>

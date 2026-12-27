@@ -4,7 +4,7 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import type { QueueRow } from '@negsift/api';
 import { clickCost } from '@negsift/engine';
-import type { Action, ClientSettings } from '@negsift/engine';
+import type { Action, ClientSettings, Evidence } from '@negsift/engine';
 import { api } from '../lib/api.ts';
 import {
   cash,
@@ -35,11 +35,35 @@ export function doing(row: QueueRow): string {
   return `Negative ${a.match} in ${plural(a.places.length, level)}`;
 }
 
+/** The same in a table cell. */
+export function brief(row: QueueRow): string {
+  const a = actionOf(row);
+  const { currency } = row.data;
+  if (a.type === 'bid')
+    return `${cash(a.fromMicros ?? clickCost(row.data.evidence.totals), currency)} → ${cash(a.toMicros, currency)}`;
+  if (a.type === 'keyword') return `Exact at ${cash(a.bidMicros, currency)}`;
+  return `${a.match === 'phrase' ? 'Phrase' : 'Exact'} in ${plural(a.places.length, 'place')}`;
+}
+
+/** Which way the weekly figure goes: money no longer spent, or more of it. Moving a search is neither. */
+export function sign(row: QueueRow): string {
+  const a = actionOf(row);
+  if (a.type === 'keyword') return '';
+  if (a.type === 'negative') return '−';
+  return a.toMicros < (a.fromMicros ?? clickCost(row.data.evidence.totals)) ? '−' : '+';
+}
+
 const PRICE_LABEL: Record<string, string> = {
   block: 'a week, wasted',
   block_phrase: 'a week, wasted',
   compete: 'a week in the wrong place',
   promote: 'a week going through it',
+};
+
+const LIMIT_NAMES: Record<Evidence['limit'], string> = {
+  'break-even': 'Break-even per order',
+  target: 'Target per order',
+  'twice-target': 'Twice the target per order',
 };
 
 export function Ticket({
@@ -90,10 +114,13 @@ export function Ticket({
           />
         </div>
         <p className="why">{s.reason}</p>
-        {(row.note || s.rule || s.readyBy || row.status === 'recommended' || row.edited) && (
+        {(row.note || s.rule || s.readyBy || row.status !== 'open' || row.edited) && (
           <p className="strong">
             {[
               row.status === 'recommended' && 'Recommended by an analyst.',
+              row.status === 'snoozed' &&
+                row.snooze_until &&
+                `Put off until ${formatDay(row.snooze_until)}.`,
               row.edited && 'Edited.',
               s.rule && `Raised by your rule "${s.rule}". The numbers alone aren't sure yet.`,
               s.readyBy && `Ready under your rule "${s.readyBy}".`,
@@ -133,6 +160,12 @@ export function Ticket({
           <dl className="pairs">
             <dt>Spent</dt>
             <dd>{cash(t.costMicros, s.currency)}</dd>
+            {e.leftOutMicros ? (
+              <>
+                <dt>Blocked searches, left out</dt>
+                <dd>{cash(e.leftOutMicros, s.currency)}</dd>
+              </>
+            ) : null}
             <dt>Clicks</dt>
             <dd>{count(t.clicks)}</dd>
             <dt>Orders</dt>
@@ -141,7 +174,7 @@ export function Ticket({
             </dd>
             <dt>{efficiencyName(settings.goal)}</dt>
             <dd>{efficiency(t, settings.goal, s.currency)}</dd>
-            <dt>Can pay per order</dt>
+            <dt>{LIMIT_NAMES[e.limit]}</dt>
             <dd>{cash(e.allowedCostPerOrderMicros, s.currency)}</dd>
           </dl>
         </section>
@@ -165,6 +198,10 @@ export function Ticket({
       {s.members && (
         <section className="sheet fact">
           <h2>{plural(s.members.length, 'search', 'searches')} with this word</h2>
+          <p style={{ marginBottom: '0.5rem' }}>
+            This also blocks every new search that contains "{s.subject}". If that is too wide,
+            reject it and these searches come back one by one.
+          </p>
           <table className="small-table">
             <tbody>
               {s.members.slice(0, 12).map((m) => (
@@ -317,6 +354,7 @@ export function Lines({
       ),
   });
   const { currency } = row.data;
+  const left = row.data.evidence.leftOutMicros ?? 0;
   return (
     <Dialog wide title={`Lines behind "${row.subject}"`} onClose={onClose}>
       <Loaded query={query}>
@@ -328,21 +366,18 @@ export function Lines({
                 rows.reduce((n, r) => n + r.costMicros, 0),
                 currency,
               )}
-              {total > rows.length ? ` for the first ${rows.length}` : ''}. Row numbers match the
-              file when you open it in Excel.
+              {total > rows.length ? ` for the first ${rows.length}` : ''}.
+              {left > 0
+                ? ` The suggestion counts ${cash(row.data.evidence.totals.costMicros, currency)} of that. The other ${cash(left, currency)} went to searches that are blocked or suggested for blocking.`
+                : ''}{' '}
+              Row numbers match the file when you open it in Excel.
             </p>
             <div className="table-scroll">
               <table className="table" style={{ whiteSpace: 'nowrap', fontSize: '0.875rem' }}>
                 <thead>
                   <tr>
-                    <th scope="col">File</th>
-                    <th scope="col" className="num">
-                      Row
-                    </th>
                     <th scope="col">Dates</th>
                     <th scope="col">Search</th>
-                    <th scope="col">Campaign</th>
-                    <th scope="col">Keyword</th>
                     <th scope="col" className="num">
                       Clicks
                     </th>
@@ -352,24 +387,30 @@ export function Lines({
                     <th scope="col" className="num">
                       Spent
                     </th>
+                    <th scope="col">Campaign</th>
+                    <th scope="col">Keyword</th>
+                    <th scope="col">File</th>
+                    <th scope="col" className="num">
+                      Row
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
                   {rows.map((r) => (
                     <tr key={`${r.file}/${r.row}`}>
-                      <td>{r.file}</td>
-                      <td className="num">{r.row}</td>
                       <td>
                         {r.days === 1
                           ? formatDay(r.day)
                           : `${plural(r.days, 'day')} from ${formatDay(r.day)}`}
                       </td>
                       <td>{r.term}</td>
-                      <td>{r.campaign}</td>
-                      <td>{r.target || 'Automatic'}</td>
                       <td className="num">{count(r.clicks)}</td>
                       <td className="num">{count(r.ordersMilli / 1000)}</td>
                       <td className="num">{cash(r.costMicros, currency)}</td>
+                      <td>{r.campaign}</td>
+                      <td>{r.target || 'Automatic'}</td>
+                      <td>{r.file}</td>
+                      <td className="num">{r.row}</td>
                     </tr>
                   ))}
                 </tbody>

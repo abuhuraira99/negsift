@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useRef } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type { Decision, QueueRow, Status } from '@negsift/api';
 import type { Action } from '@negsift/engine';
 import { api } from '../lib/api.ts';
@@ -25,11 +25,17 @@ const BACK: Partial<Record<Status, Decision>> = {
   recommended: { type: 'recommend' },
   approved: { type: 'approve' },
 };
+const wayBack = (row: QueueRow): Decision | undefined =>
+  row.status === 'snoozed' && row.snooze_until
+    ? { type: 'snooze', until: row.snooze_until }
+    : BACK[row.status];
 
 export interface Queue {
   readonly query: ReturnType<typeof useQuery<QueueRow[]>>;
   decide(ids: readonly string[], decision: Decision): void;
   undo(): void;
+  /** The first item the last undo brought back. A new object each time, so the same item can return twice. */
+  readonly returned: { readonly id: string } | null;
   edit(id: string, action: Action): Promise<void>;
 }
 
@@ -43,10 +49,11 @@ export function useQueue(clientId: string): Queue {
     queryFn: async () =>
       (
         await api.get<{ rows: QueueRow[] }>(
-          `/clients/${clientId}/queue?status=open,recommended,approved`,
+          `/clients/${clientId}/queue?status=open,recommended,approved,snoozed`,
         )
       ).rows,
   });
+  const [returned, setReturned] = useState<{ id: string } | null>(null);
   const history = useRef<{ ids: readonly string[]; was: ReadonlyMap<string, QueueRow> }[]>([]);
   // Requests go out one after another, so an undo can never overtake the decision it undoes.
   const line = useRef<Promise<unknown>>(Promise.resolve());
@@ -63,7 +70,12 @@ export function useQueue(clientId: string): Queue {
   const send = useCallback(
     (work: () => Promise<unknown>, onFail: () => void) => {
       line.current = line.current.then(work).then(
-        () => queries.invalidateQueries({ queryKey: ['clients'] }),
+        () =>
+          Promise.all([
+            queries.invalidateQueries({ queryKey: ['clients'] }),
+            // Someone may already be on the upload page, which counted before this decision arrived.
+            queries.invalidateQueries({ queryKey: ['export-preview', clientId] }),
+          ]),
         (error: unknown) => {
           onFail();
           toast(messageOf(error));
@@ -78,14 +90,15 @@ export function useQueue(clientId: string): Queue {
     const last = history.current.pop();
     if (!last) return;
     const rows = [...last.was.values()];
+    setReturned(rows[0] ? { id: rows[0].id } : null);
     queries.setQueryData<QueueRow[]>(['queue', clientId], (now) => {
       const kept = (now ?? []).filter((r) => !last.was.has(r.id));
       return [...kept, ...rows].sort((a, b) => b.weekly_micros - a.weekly_micros);
     });
     send(
       async () => {
-        for (const [status, group] of Map.groupBy(rows, (r) => r.status)) {
-          const decision = BACK[status];
+        for (const [key, group] of Map.groupBy(rows, (r) => JSON.stringify(wayBack(r)))) {
+          const decision = key ? (JSON.parse(key) as Decision) : undefined;
           if (decision)
             await api.post(`/clients/${clientId}/decide`, {
               ids: group.map((r) => r.id),
@@ -112,7 +125,11 @@ export function useQueue(clientId: string): Queue {
       const status = NEXT[decision.type];
       // The server refuses if one of these changed since it was shown.
       const versions = Object.fromEntries(rows.map((r) => [r.id, r.version]));
-      apply(ids, (r) => (status === 'rejected' || status === 'snoozed' ? null : { ...r, status }));
+      apply(ids, (r) =>
+        status === 'rejected'
+          ? null
+          : { ...r, status, snooze_until: decision.type === 'snooze' ? decision.until : null },
+      );
       send(
         async () => {
           await api.post(`/clients/${clientId}/decide`, { ids, decision, versions });
@@ -137,5 +154,5 @@ export function useQueue(clientId: string): Queue {
     },
     [clientId, apply],
   );
-  return { query, decide, undo, edit };
+  return { query, decide, undo, edit, returned };
 }

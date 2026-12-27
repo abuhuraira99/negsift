@@ -49,13 +49,12 @@ test('the weekly routine, from queue to client report', async ({ page }) => {
 
   // Make the files and mark them as uploaded.
   await page.getByRole('link', { name: 'Make upload files' }).click();
-  for (;;) {
-    const make = page.getByRole('button', { name: 'Make the file' });
-    await page.waitForTimeout(800);
-    const left = await make.count();
-    if (left === 0) break;
+  // Each account's section loads by itself, so wait for both. Harborline has changes for Amazon and Walmart.
+  const make = page.getByRole('button', { name: 'Make the file' });
+  await expect(make).toHaveCount(2);
+  for (let made = 1; made <= 2; made++) {
     await make.first().click();
-    await expect(make).toHaveCount(left - 1);
+    await expect(page.getByRole('button', { name: 'I uploaded it' })).toHaveCount(made);
   }
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download', exact: true }).first().click();

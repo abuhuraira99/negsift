@@ -23,6 +23,23 @@ export function efficiency(t: Totals, goal: Goal, currency: string): string {
 export const efficiencyName = (goal: Goal): string =>
   ({ acos: 'ACOS', roas: 'ROAS', cpa: 'Per order' })[goal.kind];
 
+/** "ACOS 24%, now 19%", or "no sales" where there is nothing to divide by. */
+export function beforeAndNow(
+  r: {
+    readonly before: { readonly totals: Totals };
+    readonly after: { readonly totals: Totals };
+    readonly currency: string;
+  },
+  goal: Goal,
+): string {
+  const [was, now] = [r.before, r.after].map(({ totals }) =>
+    totals.ordersMilli > 0
+      ? `${efficiencyName(goal)} ${efficiency(totals, goal, r.currency)}`
+      : 'No sales',
+  );
+  return `${was}, now ${now === 'No sales' ? 'no sales' : now?.replace(`${efficiencyName(goal)} `, '')}`;
+}
+
 export const KIND_NAMES: Record<SuggestionKind, string> = {
   block: 'Block',
   block_phrase: 'Block a word',
@@ -37,6 +54,15 @@ export const KIND_ORDER: readonly SuggestionKind[] = [
   'bid',
   'promote',
 ];
+
+const AUTOMATIC: Record<string, string> = {
+  'close-match': 'Automatic, close match',
+  'loose-match': 'Automatic, loose match',
+  substitutes: 'Automatic, similar products',
+  complements: 'Automatic, related products',
+};
+/** Amazon's names for automatic targeting mean nothing to a client. */
+export const plainTarget = (subject: string): string => AUTOMATIC[subject.toLowerCase()] ?? subject;
 
 export const PLATFORM_SHORT: Record<Platform, string> = {
   amazon: 'Amazon',

@@ -25,10 +25,10 @@ import { Button, Dialog, isTyping, Loaded, useMedia, useToast } from '../ui/ui.t
 import { Edit } from './Edit.tsx';
 import type { AdGroup } from './Edit.tsx';
 import { Findings } from './Findings.tsx';
-import { actionOf, doing, Lines, Reject, Ticket } from './Ticket.tsx';
+import { actionOf, brief, doing, Lines, Reject, sign, Ticket } from './Ticket.tsx';
 import { useQueue } from './useQueue.ts';
 
-type Filter = SuggestionKind | 'all' | 'ready' | 'recommended';
+type Filter = SuggestionKind | 'all' | 'ready' | 'recommended' | 'later';
 type Sort = 'waste' | 'subject' | 'kind' | 'clicks' | 'orders' | 'weekly' | 'sure';
 type Open = 'reject' | 'snooze' | 'edit' | 'lines' | 'keys' | null;
 
@@ -83,9 +83,19 @@ export function ReviewTabs({ client, tab }: { client: Client; tab: string }): Re
 }
 
 function QueueScreen({ client, me }: { client: Client; me: Me }): ReactNode {
-  const { query, decide, undo, edit } = useQueue(client.id);
+  const { query, decide, undo, edit, returned } = useQueue(client.id);
   if (query.data === undefined) return <Loaded query={query}>{() => null}</Loaded>;
-  return <Desk client={client} me={me} rows={query.data} decide={decide} undo={undo} edit={edit} />;
+  return (
+    <Desk
+      client={client}
+      me={me}
+      rows={query.data}
+      decide={decide}
+      undo={undo}
+      edit={edit}
+      returned={returned}
+    />
+  );
 }
 
 function Desk({
@@ -95,9 +105,10 @@ function Desk({
   decide,
   undo,
   edit,
+  returned,
 }: { client: Client; me: Me; rows: readonly QueueRow[] } & Pick<
   ReturnType<typeof useQueue>,
-  'decide' | 'undo' | 'edit'
+  'decide' | 'undo' | 'edit' | 'returned'
 >): ReactNode {
   const approver = canApprove(me);
   const toast = useToast();
@@ -114,6 +125,7 @@ function Desk({
   const find = useRef<HTMLInputElement>(null);
 
   const todo = useMemo(() => rows.filter((r) => r.status !== 'approved'), [rows]);
+  const waiting = useMemo(() => todo.some((r) => r.status !== 'snoozed'), [todo]);
   const approved = useMemo(() => rows.filter((r) => r.status === 'approved'), [rows]);
   const inAccount = useMemo(() => {
     const text = search.trim().toLowerCase();
@@ -124,12 +136,15 @@ function Desk({
   }, [todo, account, search]);
   const matches = useCallback(
     (r: QueueRow, f: Filter) =>
-      f === 'all' ||
-      (f === 'ready'
-        ? !!r.data.readyBy
-        : f === 'recommended'
-          ? r.status === 'recommended'
-          : r.kind === f),
+      f === 'later'
+        ? r.status === 'snoozed'
+        : r.status !== 'snoozed' &&
+          (f === 'all' ||
+            (f === 'ready'
+              ? !!r.data.readyBy
+              : f === 'recommended'
+                ? r.status === 'recommended'
+                : r.kind === f)),
     [],
   );
   const shown = useMemo(
@@ -148,6 +163,20 @@ function Desk({
     setPlace(at >= 0 ? at : Math.max(index, 0));
   };
 
+  // An undo goes back to what it brought back, whatever is being filtered.
+  const [seen, setSeen] = useState(returned);
+  if (returned !== seen) {
+    setSeen(returned);
+    if (returned) {
+      setCursor(returned.id);
+      if (!shown.some((r) => r.id === returned.id)) {
+        setFilter('all');
+        setSearch('');
+        setAccount('');
+      }
+    }
+  }
+
   const targets = picked.size > 0 ? shown.filter((r) => picked.has(r.id)) : row ? [row] : [];
   const finish = (ids: readonly string[]): void => {
     setPicked(new Set());
@@ -158,6 +187,11 @@ function Desk({
       setPlace(shown.slice(0, index).filter((r) => !ids.includes(r.id)).length);
     }
     if (phone) setReading(shown.length > ids.length);
+    // The last match is decided, so the search has done its job.
+    if (shown.every((r) => ids.includes(r.id))) {
+      setSearch('');
+      setFilter('all');
+    }
   };
   const yes = (): void => {
     if (targets.length === 0) return;
@@ -271,11 +305,12 @@ function Desk({
     return [...seen.values()].sort((a, b) => (a.campaign < b.campaign ? -1 : 1));
   }, [rows, row?.account_id]);
 
-  const filters: Filter[] = ['all', 'ready', 'recommended', ...KIND_ORDER];
+  const filters: Filter[] = ['all', 'ready', 'recommended', ...KIND_ORDER, 'later'];
   const names: Record<Filter, string> = {
     all: 'All',
     ready: 'Ready',
     recommended: 'Recommended',
+    later: 'Later',
     ...KIND_NAMES,
   };
   const allPicked = shown.length > 0 && shown.every((r) => picked.has(r.id));
@@ -353,7 +388,7 @@ function Desk({
           {shown.length === 0 ? (
             <Nothing
               client={client}
-              filtered={todo.length > 0}
+              filtered={waiting}
               approved={approved.length}
               clear={() => (setFilter('all'), setSearch(''), setAccount(''))}
             />
@@ -531,6 +566,7 @@ function Rows({
             {head('subject', 'Search or keyword')}
           </span>
           <span role="columnheader">{head('kind', 'Suggestion')}</span>
+          <span role="columnheader">Change</span>
           <span role="columnheader">Account</span>
           <span role="columnheader" className="num">
             {head('clicks', 'Clicks')}
@@ -593,6 +629,9 @@ function Rows({
               <span role="gridcell" className="clip" title={doing(r)}>
                 {KIND_NAMES[r.data.kind]}
               </span>
+              <span role="gridcell" className="clip num-left" title={doing(r)}>
+                {brief(r)}
+              </span>
               <span role="gridcell" className="clip soft">
                 {labels.get(r.account_id)}
               </span>
@@ -606,6 +645,7 @@ function Rows({
                 {efficiency(t, goal, r.data.currency)}
               </span>
               <span role="gridcell" className="num strong">
+                {sign(r)}
                 {cash(r.weekly_micros, r.data.currency)}
               </span>
               <span role="gridcell" className="num">
@@ -624,6 +664,7 @@ function Rows({
                 </small>
               </span>
               <span role="gridcell" className="money">
+                {sign(r)}
                 {cash(r.weekly_micros, r.data.currency)}
                 <small>{sure(r.confidence)} sure</small>
               </span>

@@ -51,11 +51,20 @@ function Head({ title, children }: { title: string; children: ReactNode }): Reac
 }
 
 function Watch({ client, data }: { client: Client; data: Data }): ReactNode {
+  // Largest first. Amounts in different currencies can't be ranked together, so those stay in groups.
+  const watch = data.watch.toSorted((a, b) =>
+    a.currency < b.currency
+      ? -1
+      : a.currency > b.currency
+        ? 1
+        : b.totals.costMicros - a.totals.costMicros,
+  );
   return (
     <>
       <Head title={`${plural(data.watch.length, 'search', 'searches')} to watch`}>
-        They cost money, but there are too few clicks to be fair to them yet. More clicks with no
-        order would settle it.
+        Most have too few clicks to be fair to them yet. Some do sell, but probably cost more than
+        they bring in. Blocking those would lose the orders too, so lower the bid that lets them in
+        or give them more time.
       </Head>
       <div className="sheet table-scroll">
         <table className="table">
@@ -75,12 +84,12 @@ function Watch({ client, data }: { client: Client; data: Data }): ReactNode {
                 Orders
               </th>
               <th scope="col" className="num">
-                Clicks to go
+                What settles it
               </th>
             </tr>
           </thead>
           <tbody>
-            {data.watch.slice(0, 200).map((w) => (
+            {watch.slice(0, 200).map((w) => (
               <tr key={`${w.account}/${w.term}`}>
                 <th scope="row">{w.term}</th>
                 <td className="soft hide-small">{label(client, w.account)}</td>
@@ -89,8 +98,8 @@ function Watch({ client, data }: { client: Client; data: Data }): ReactNode {
                 <td className="num hide-small">{orderCount(w.totals)}</td>
                 <td className="num">
                   {w.clicksToDecide === null
-                    ? 'Sells at a loss'
-                    : `About ${count(w.clicksToDecide)}`}
+                    ? 'Sells, costs too much'
+                    : `About ${plural(w.clicksToDecide, 'more click')} without an order`}
                 </td>
               </tr>
             ))}
@@ -202,6 +211,7 @@ function Overlaps({ client, data }: { client: Client; data: Data }): ReactNode {
                           suggested: 'In the queue',
                           unclear: 'No clear winner yet',
                           protected: 'Protected',
+                          handled: 'Settled by negatives',
                         }[o.outcome]
                       }
                     </td>

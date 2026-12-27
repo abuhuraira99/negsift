@@ -6,8 +6,8 @@ export const OUTCOMES: Record<Outcome, string> = {
   stopped: 'Spending stopped',
   reduced: 'Spending less',
   still_spending: 'Still spending',
-  better: 'Selling for less',
-  worse: 'Selling for more',
+  better: 'Better return',
+  worse: 'Worse return',
   unclear: 'Too close to call',
   waiting: 'Waiting for a full week',
 };
