@@ -298,8 +298,10 @@ export const MIGRATIONS: readonly { readonly name: string; readonly sql: string 
       $$ begin raise exception 'The decision log cannot be changed'; end $$;
     create trigger events_are_permanent before update on events for each row execute function refuse_change();
 
+    -- Roles belong to the whole server, so another database may be creating this one right now.
     do $$ begin
-      if not exists (select 1 from pg_roles where rolname = 'negsift_app') then create role negsift_app nologin; end if;
+      create role negsift_app nologin;
+    exception when duplicate_object or unique_violation then null;
     end $$;
     do $$ begin
       if not (select rolsuper from pg_roles where rolname = current_user) then execute format('grant negsift_app to %I', current_user); end if;

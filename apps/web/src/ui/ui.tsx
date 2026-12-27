@@ -5,6 +5,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -43,18 +44,29 @@ export function Dialog({
   children,
   actions,
   wide,
+  onKey,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
   actions?: ReactNode;
   wide?: boolean;
+  /** Single keys that work wherever the focus is in the dialog, except while typing. */
+  onKey?: (key: string) => void;
 }): ReactNode {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
+    if (dialog && !dialog.open) {
+      dialog.showModal();
+      // The browser would pick the Close button. The first real choice is more useful.
+      dialog
+        .querySelector<HTMLElement>(
+          '.middle input, .middle select, .middle textarea, .middle button, .bottom .main',
+        )
+        ?.focus();
+    }
     return () => dialog?.close();
   }, []);
   return (
@@ -63,6 +75,7 @@ export function Dialog({
       className={wide ? 'wide' : undefined}
       aria-labelledby={id}
       onCancel={(e) => (e.preventDefault(), onClose())}
+      onKeyDown={(e) => onKey && !isTyping(e.target) && onKey(e.key)}
       onPointerDown={(e) => e.target === ref.current && onClose()}
     >
       <div className="top">

@@ -192,6 +192,7 @@ describe('the weekly routine', () => {
       again.some(
         (r) =>
           r.kind === 'bid' &&
+          r.account_id === bid.account_id &&
           r.subject === bid.subject &&
           r.data.places[0]?.campaign === bid.data.places[0]?.campaign,
       ),

@@ -1,0 +1,28 @@
+name: Something is wrong
+description: A wrong number, a crash or a file that isn't read properly
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it ourselves?
+      description: The steps, and a few made-up lines of the file if one is involved. Never paste real client data.
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options: [Amazon, Walmart, Google, Microsoft, Not about a platform]
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and version

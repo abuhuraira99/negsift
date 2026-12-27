@@ -106,6 +106,19 @@ th {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+.sr:focus-visible {
+  position: fixed;
+  z-index: 60;
+  left: 12px;
+  top: 8px;
+  width: auto;
+  height: auto;
+  clip-path: none;
+  padding: 0.6rem 1rem;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--paper);
+}
 .soft {
   color: var(--soft);
 }

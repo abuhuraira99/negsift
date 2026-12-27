@@ -832,10 +832,12 @@ Pages under `/API/docs` load their text with JavaScript.
 - [T8] Real targeting and impression share exports, Indian account, March 2025: https://github.com/Alpha-Rp/Internship (`data/search_terms`)
 - [T9] Anonymised daily search term CSV: https://github.com/WaytoAIC/ads-workbench
 - [T10] Notes on console CSV files: https://github.com/gloriadscom/gloriads-mcp (`amazon-console-csv.md`), and notebook output showing `*` with `-`: https://github.com/jianxinanfa/-api
+- [T11] Sponsored Brands search term mapping in a public export parser on GitHub
 - [T12] API to console column map: https://github.com/lukepow/jagerita (`lambda_scripts/ads/save_reports/helpers.js`)
 - [T13] Real bulksheet export, upload error report and unified CSV, UK account, October 2026: https://github.com/Dgr8cali/wholesale-scout (`docs/samples/ads`)
 - [T14] Bulksheet header listing, Italian account, July 2026: https://github.com/awaissulhry/nexus-commerce (`docs/ads-amazon/AMAZON-BULKSHEET-GRAMMAR.md`)
+- [T15] Bulksheet notes in a public seller tool on GitHub, December 2026
 - [T16] Profile of a unified export, August 2026: https://github.com/awaissulhry/nexus-commerce (`docs/2026-08-04-ads-reporting-rpt.md` and `ads-console-import.service.ts`)
-- [T17] Chinese header maps: https://github.com/zach22-1999/amazon-skills and https://github.com/dgerydp/amazon-ad-workbench
+- [T17] Chinese header maps: https://github.com/dgerydp/amazon-ad-workbench and one other public parser
 - [T18] Spanish bulksheet headers: https://github.com/jonathanlopez967-u/mis-webs (`bulk-ppc.html`)
 - [T19] German bulksheet, retired format, April 2023: https://github.com/XiaoguangGuo/0-Python-- (`updated_bulk_files20230413`)

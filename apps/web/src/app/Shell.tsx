@@ -72,13 +72,14 @@ export function Shell({
   };
   const signOut = async (): Promise<void> => {
     await api.post('/auth/logout');
-    queries.clear();
     go('/');
-    await queries.invalidateQueries();
+    await queries.resetQueries();
   };
   const be = async (role: Role): Promise<void> => {
     await api.post('/sample/as', { role });
-    await queries.invalidateQueries();
+    // Nothing one person loaded may stay on screen for the next.
+    if (role === 'client') go('/');
+    await queries.resetQueries();
     toast(
       `You now see what ${role === 'client' ? 'a client' : `an ${role}`.replace('an owner', 'the owner').replace('an approver', 'an approver')} sees`,
     );
@@ -99,7 +100,7 @@ export function Shell({
         </Link>
         {clients.length > 0 && (
           <Menu
-            title={client ? `Client: ${client.name}. Switch client` : 'Choose a client'}
+            title={client ? `${client.name}. Switch client` : 'All clients. Choose a client'}
             className="hit switch"
             label={
               <>

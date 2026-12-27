@@ -2,6 +2,7 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { ArrowDown, Keyboard, LayoutList, Table2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { Link } from 'wouter';
 import type { QueueRow } from '@negsift/api';
 import { addDays } from '@negsift/engine';
@@ -191,8 +192,11 @@ function Desk({
     setTable(on);
     localStorage.setItem('negsift-view', on ? 'table' : 'ticket');
   };
-  const act = (what: 'yes' | 'reject' | 'snooze' | 'edit' | 'lines'): void =>
-    what === 'yes' ? yes() : row ? setOpen(what) : undefined;
+  const act = (what: 'yes' | 'reject' | 'snooze' | 'edit' | 'lines'): void => {
+    if (what === 'yes') yes();
+    // Opened before the next key arrives, so R then 2 works however fast it is typed.
+    else if (row) flushSync(() => setOpen(what));
+  };
 
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   useEffect(() => {
@@ -278,6 +282,7 @@ function Desk({
 
   return (
     <div className="desk" data-open={reading || undefined}>
+      {table && <h1 className="sr">Suggestions for {client.name}</h1>}
       <ReviewTabs client={client} tab="queue" />
       <div className={`review${table ? ' as-table' : ''}`} data-open={reading || undefined}>
         <section className="pane list" aria-label="Suggestions">
@@ -775,19 +780,18 @@ function Snooze({
     ['A month', 28],
   ] as const;
   return (
-    <Dialog title="Bring it back in" onClose={onClose}>
-      <div
-        className="stack"
-        style={{ gap: '0.5rem' }}
-        onKeyDown={(e) => {
-          const pick = choices[Number(e.key) - 1];
-          if (pick) onDone(addDays(today(), pick[1]));
-        }}
-      >
+    <Dialog
+      title="Bring it back in"
+      onClose={onClose}
+      onKey={(key) => {
+        const pick = choices[Number(key) - 1];
+        if (pick) onDone(addDays(today(), pick[1]));
+      }}
+    >
+      <div className="stack" style={{ gap: '0.5rem' }}>
         {choices.map(([name, days], i) => (
           <Button
             key={name}
-            autoFocus={i === 0}
             onClick={() => onDone(addDays(today(), days))}
             style={{ justifyContent: 'space-between' }}
           >

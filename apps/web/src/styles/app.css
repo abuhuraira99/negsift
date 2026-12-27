@@ -229,6 +229,9 @@
   grid-template-rows: auto minmax(0, 1fr);
   height: calc(100dvh - var(--header));
 }
+.desk > h1 {
+  position: absolute;
+}
 .desk > .subnav {
   background: var(--paper);
   padding: 0.15rem 1.25rem 0;

@@ -1,4 +1,5 @@
 import type { Fact } from '@negsift/engine';
+import pg from 'pg';
 import { createApp } from '../src/index.ts';
 import type { Db } from '../src/index.ts';
 import { cookieSession, openDb } from '../src/node.ts';
@@ -15,10 +16,24 @@ export interface Visitor {
   download(path: string): Promise<Blob & { filename: string }>;
 }
 
+/** A database of its own for each test file: in memory, or on the Postgres named in TEST_DATABASE_URL. */
+async function cleanDb(): Promise<Db> {
+  const url = process.env.TEST_DATABASE_URL;
+  if (!url) return openDb(undefined, 'memory://');
+  const name = `negsift_test_${crypto.randomUUID().replaceAll('-', '')}`;
+  const admin = new pg.Client({ connectionString: url });
+  await admin.connect();
+  await admin.query(`create database ${name}`);
+  await admin.end();
+  const own = new URL(url);
+  own.pathname = `/${name}`;
+  return openDb(own.href);
+}
+
 export async function start(
   over: Partial<Parameters<typeof createApp>[0]> = {},
 ): Promise<{ db: Db; visitor: () => Visitor; errors: unknown[] }> {
-  const db = await openDb(undefined, 'memory://');
+  const db = await cleanDb();
   const errors: unknown[] = [];
   const app = createApp({
     db,

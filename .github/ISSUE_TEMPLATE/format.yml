@@ -1,0 +1,23 @@
+name: A report layout has changed
+description: A platform renamed a column or changed its upload file
+labels: [format]
+body:
+  - type: input
+    id: report
+    attributes:
+      label: Platform and report
+      placeholder: Google Ads, Search terms report
+    validations:
+      required: true
+  - type: textarea
+    id: header
+    attributes:
+      label: The header row, copied exactly
+      description: Only the header and the lines above it. Please leave the data out.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Link to the platform's documentation, if there is one

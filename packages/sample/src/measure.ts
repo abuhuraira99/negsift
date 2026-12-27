@@ -77,6 +77,7 @@ export function score(
   facts: readonly Fact[],
   settings: ClientSettings,
   scores: Scores,
+  onJudged: (s: Suggestion, wrong: boolean) => void = () => {},
 ): void {
   const spent = (match: (f: Fact) => boolean): number =>
     facts.reduce((n, f) => (match(f) ? n + f.costMicros : n), 0);
@@ -155,8 +156,9 @@ export function score(
       const plant: Plant =
         s.kind === 'block' ? 'waste_term' : s.kind === 'compete' ? 'competing' : 'waste_words';
       scores[plant].suggested++;
-      if (trueRatio(hit, settings, s.kind === 'compete' ? 'target' : 'break-even') <= 1)
-        scores[plant].wrong++;
+      const wrong = trueRatio(hit, settings, s.kind === 'compete' ? 'target' : 'break-even') <= 1;
+      if (wrong) scores[plant].wrong++;
+      onJudged(s, wrong);
     } else if (action.type === 'keyword') {
       scores.hidden_winner.suggested++;
       if (
@@ -238,6 +240,8 @@ export interface MeasureOptions {
   readonly seeds: readonly (number | string)[];
   readonly weeks: number;
   readonly settings?: Partial<ClientSettings>;
+  /** Hears about every negative suggested and whether the hidden rates prove it wrong. */
+  readonly onJudged?: (s: Suggestion, wrong: boolean) => void;
 }
 
 export function measure(options: MeasureOptions): {
@@ -272,7 +276,14 @@ export function measure(options: MeasureOptions): {
         const known = new Map([
           [accountKey(account.platform, account.label, account.currency), { bids }],
         ]);
-        score(world, analyse(facts, settings, { known }), facts, settings, engine);
+        score(
+          world,
+          analyse(facts, settings, { known }),
+          facts,
+          settings,
+          engine,
+          options.onJudged,
+        );
         clickLimitRule(world, facts, settings, 10, tenClicks);
         clickLimitRule(world, facts, settings, 20, twentyClicks);
         accounts++;

@@ -4,4 +4,6 @@ package-lock.json
 packages/formats/test/golden
 packages/formats/test/fixtures
 docs/measured
-design-lab
+docs/formats
+LICENSE
+local

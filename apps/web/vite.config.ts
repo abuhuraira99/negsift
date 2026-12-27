@@ -14,13 +14,26 @@ export default defineConfig(({ mode }) => {
     base: './',
     define: { __RUNS_IN__: JSON.stringify(runsIn) },
     plugins: [react()],
-    worker: { format: 'es' },
+    worker: {
+      format: 'es',
+      rollupOptions: {
+        onLog: (level, log, handler) =>
+          log.code === 'EVAL' || /externalized for browser/.test(log.message)
+            ? undefined
+            : handler(level, log),
+      },
+    },
     optimizeDeps: { exclude: ['@electric-sql/pglite'] },
     build: {
       outDir: resolve(import.meta.dirname, `dist/${runsIn}`),
       emptyOutDir: true,
       target: 'es2023',
       rollupOptions: {
+        // PGlite carries code for Node and an eval it never reaches in a browser. Nothing of ours is hidden here.
+        onLog: (level, log, handler) =>
+          log.code === 'EVAL' || /externalized for browser/.test(log.message)
+            ? undefined
+            : handler(level, log),
         input: {
           landing: resolve(import.meta.dirname, 'index.html'),
           app: resolve(import.meta.dirname, 'app/index.html'),

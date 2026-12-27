@@ -403,6 +403,10 @@ export function Reject({
   return (
     <Dialog
       title={n === 1 ? 'Why not?' : `Why not these ${n}?`}
+      onKey={(key) => {
+        const pick = REASONS[Number(key) - 1];
+        if (pick) onDone(pick);
+      }}
       onClose={onClose}
       actions={
         <Button kind="main" onClick={() => onDone(text)}>
@@ -410,18 +414,12 @@ export function Reject({
         </Button>
       }
     >
-      <div
-        className="stack"
-        onKeyDown={(e) => {
-          const pick = REASONS[Number(e.key) - 1];
-          if (pick && !(e.target instanceof HTMLInputElement)) onDone(pick);
-        }}
-      >
+      <div className="stack">
         <div className="stack" style={{ gap: '0.5rem' }}>
           {REASONS.map((r, i) => (
             <Button
               key={r}
-              autoFocus={i === 0}
+
               onClick={() => onDone(r)}
               style={{ justifyContent: 'space-between' }}
             >

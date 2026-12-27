@@ -32,6 +32,7 @@ Sources:
 
 - https://github.com/searchsolved/search-solved-public-seo (`ppc/ppc-organic-overlap/sample_data/ads_search_terms_sample.csv`)
 - https://dev.to/proxdigitalagencylondon/find-wasted-google-ads-spend-with-n-gram-analysis-in-python-j4
+- A public export parser on GitHub that reads this layout
 
 A download from the statistics table has this order:
 
@@ -361,7 +362,7 @@ Status
 | `Campaign Negative Phrase`, `Campaign Negative Broad` | Campaign negative | Confirmed by third party |
 | `Campaign Negative Exact` | Campaign negative | Confirmed by third party |
 
-Google's column page explains `Campaign negative` but does not say how to add a match type to it. The combined values come from https://www.withparallel.ai/tools/negative-keyword-collision-checker (a sample export with `Campaign Negative Phrase` and `Campaign Negative Broad`) and from a public tool on GitHub. A different tool refuses to export campaign negatives because the value is undocumented (https://digitalmarketingsupport.org/google-ads-editor-csv-builder/). Test one import in Editor before relying on it.
+Google's column page explains `Campaign negative` but does not say how to add a match type to it. The combined values come from https://www.withparallel.ai/tools/negative-keyword-collision-checker (a sample export with `Campaign Negative Phrase` and `Campaign Negative Broad`) and from a public export writer on GitHub (it writes `Campaign Negative Exact`). A different tool refuses to export campaign negatives because the value is undocumented (https://digitalmarketingsupport.org/google-ads-editor-csv-builder/). Test one import in Editor before relying on it.
 
 A negative without a match type defaults to broad. Never write plain `Negative` or `Campaign negative`.
 
