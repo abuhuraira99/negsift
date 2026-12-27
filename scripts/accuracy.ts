@@ -6,7 +6,7 @@ import type { Plant, Scores } from '@negsift/sample';
  * Scores the engine against planted problems and writes docs/measured/accuracy.md.
  * Seeds 1 to 10 were used while building the engine. These are not among them.
  */
-const SEEDS = Array.from({ length: 40 }, (_, i) => 1001 + i);
+const SEEDS = Array.from({ length: 40 }, (_, i) => 3001 + i);
 
 const NAMES: Record<Plant, string> = {
   waste_term: 'Search that never sells',

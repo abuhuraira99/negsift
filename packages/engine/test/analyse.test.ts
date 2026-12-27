@@ -55,6 +55,8 @@ const settings = (over: Partial<ClientSettings> = {}): ClientSettings => ({
   ...DEFAULT_SETTINGS,
   goal: { kind: 'acos', target: 0.3 },
   margin: 0.35,
+  // The lines below cover one week, so nearly half of it would be too new to judge.
+  settlingDays: 0,
   ...over,
 });
 
@@ -181,7 +183,9 @@ describe('blocking', () => {
         salesMicros: 0,
       }),
     );
-    expect(find(analyse([...daily, ...fresh], settings()).suggestions, 'new push')).toBeUndefined();
+    expect(
+      find(analyse([...daily, ...fresh], settings({ settlingDays: 3 })).suggestions, 'new push'),
+    ).toBeUndefined();
     expect(
       find(analyse([...daily, ...fresh], settings({ settlingDays: 0 })).suggestions, 'new push')
         ?.kind,
@@ -336,6 +340,181 @@ describe('promoting, bids and competing campaigns', () => {
     const s = result.suggestions.find((x) => x.kind === 'compete');
     expect(s?.action).toMatchObject({ places: [{ campaign: 'B', adGroup: 'b' }] });
     expect(result.overlaps[0]).toMatchObject({ term: 'memory foam dog bed', outcome: 'suggested' });
+  });
+});
+
+describe('what an ads manager would send back', () => {
+  const keyword = { target: 'orthopedic bed', matchType: 'phrase' } as const;
+  const good = {
+    ...keyword,
+    term: 'orthopedic bed',
+    clicks: 200,
+    costMicros: 200_000_000,
+    ordersMilli: 30_000,
+    salesMicros: 1_200_000_000,
+  };
+  const junk = {
+    ...keyword,
+    term: 'orthopedic bed frame parts',
+    clicks: 220,
+    costMicros: 220_000_000,
+    ordersMilli: 0,
+    salesMicros: 0,
+  };
+  const bidOf = (facts: Fact[], known?: object): Suggestion | undefined =>
+    analyse(
+      [...history(), ...facts],
+      settings(),
+      known ? { known: new Map([['amazon\u001fUS\u001fUSD', known]]) } : {},
+    ).suggestions.find((s) => s.kind === 'bid' && s.subject === 'orthopedic bed');
+
+  it('raises a bid only when it holds up without blocks nobody approved', () => {
+    expect(bidOf([fact(good)])?.action).toMatchObject({ toMicros: 1_150_000 });
+    expect(bidOf([fact(good), fact(junk)])).toBeUndefined();
+    const after = bidOf([fact(good), fact(junk)], {
+      negatives: [{ campaign: 'Beds | Broad', adGroup: '', text: 'frame parts', match: 'phrase' }],
+    });
+    expect(after?.evidence.leftOutMicros).toBe(220_000_000);
+    expect(after?.reason).toMatch(
+      /leaving out \$220\.00 of searches already blocked.*the most allowed in one step/,
+    );
+  });
+
+  it('does not block a selling search on the target alone when no margin is set', () => {
+    // 40% ACOS: over a 25% target, well under twice that.
+    const facts = [
+      ...history(),
+      fact({
+        term: 'metal bed',
+        clicks: 300,
+        costMicros: 480_000_000,
+        ordersMilli: 30_000,
+        salesMicros: 1_200_000_000,
+      }),
+    ];
+    const own = settings({ goal: { kind: 'acos', target: 0.25 }, margin: null });
+    expect(find(analyse(facts, own).suggestions, 'metal bed')?.kind).not.toBe('block');
+    const dead = fact({
+      term: 'bed bug spray',
+      clicks: 150,
+      costMicros: 150_000_000,
+      ordersMilli: 0,
+      salesMicros: 0,
+    });
+    const block = find(analyse([...facts, dead], own).suggestions, 'bed bug spray');
+    expect(block?.evidence.limit).toBe('twice-target');
+  });
+
+  it('judges campaigns with their own target by that target', () => {
+    const facts = [
+      ...history(),
+      fact({
+        ...good,
+        ...keyword,
+        campaign: 'Launch | Beds',
+        clicks: 300,
+        costMicros: 480_000_000,
+      }),
+    ];
+    const bid = (over: Partial<ClientSettings>): Suggestion | undefined =>
+      analyse(facts, settings(over)).suggestions.find(
+        (s) => s.kind === 'bid' && s.subject === 'orthopedic bed',
+      );
+    expect(bid({})?.action).toMatchObject({ toMicros: 1_200_000 });
+    expect(bid({ campaignTargets: [{ contains: 'launch', target: 0.45 }] })).toBeUndefined();
+    expect(bid({ campaignTargets: [{ contains: 'other', target: 0.45 }] })).toBeDefined();
+  });
+
+  it('adds one of a singular and its plural, in the ad group that holds exact keywords', () => {
+    const win = {
+      clicks: 60,
+      costMicros: 45_000_000,
+      ordersMilli: 14_000,
+      salesMicros: 560_000_000,
+    };
+    const facts = [
+      ...history(),
+      fact({
+        target: 'grey dog bed',
+        matchType: 'broad',
+        campaign: 'Dog beds | Broad',
+        adGroup: 'Grey dog bed',
+        term: 'grey bed',
+      }),
+      fact({
+        target: 'pet sofa bed',
+        matchType: 'exact',
+        campaign: 'Beds | Exact',
+        adGroup: 'Beds',
+        term: 'pet sofa bed',
+      }),
+      fact({
+        campaign: 'Dog beds | Broad',
+        adGroup: 'Grey dog bed',
+        target: 'grey dog bed',
+        term: 'grey dog bed',
+        ...win,
+      }),
+      fact({
+        campaign: 'Dog beds | Broad',
+        adGroup: 'Grey dog bed',
+        target: 'grey dog bed',
+        term: 'grey dog beds',
+        ...win,
+        ordersMilli: 11_000,
+      }),
+    ];
+    const added = analyse(facts, settings()).suggestions.filter(
+      (s) => s.kind === 'promote' && s.subject.startsWith('grey dog'),
+    );
+    expect(added.map((s) => s.subject)).toEqual(['grey dog bed']);
+    expect(added[0]?.action).toMatchObject({ campaign: 'Beds | Exact' });
+  });
+
+  it('holds back the newest clicks of weekly lines too', () => {
+    const weekly = [0, 7, 14, 21].flatMap((d) => [
+      ...history({ day: addDays(START, d) }),
+      fact({
+        day: addDays(START, d),
+        term: 'slow seller',
+        clicks: 14,
+        costMicros: 14_000_000,
+        ordersMilli: 0,
+        salesMicros: 0,
+      }),
+    ]);
+    const r = analyse(weekly, settings({ settlingDays: 7 }));
+    const e = find(r.suggestions, 'slow seller')?.evidence;
+    expect(e?.settledClicks ?? 42).toBe(42);
+    expect(
+      analyse(weekly, settings()).suggestions.find((s) => s.subject === 'slow seller')?.evidence
+        .settledClicks,
+    ).toBe(56);
+  });
+
+  it('says when negatives already settled a search that several campaigns share', () => {
+    const facts = [
+      ...history(),
+      fact({ campaign: 'A', adGroup: 'a', term: 'dog bed emoji', ordersMilli: 0, salesMicros: 0 }),
+      fact({ campaign: 'B', adGroup: 'b', term: 'dog bed emoji', ordersMilli: 0, salesMicros: 0 }),
+    ];
+    const known = new Map([
+      [
+        'amazon\u001fUS\u001fUSD',
+        {
+          negatives: ['A', 'B'].map((campaign) => ({
+            campaign,
+            adGroup: '',
+            text: 'dog bed emoji',
+            match: 'exact' as const,
+          })),
+        },
+      ],
+    ]);
+    const outcome = (o?: object): string | undefined =>
+      analyse(facts, settings(), o).overlaps.find((x) => x.term === 'dog bed emoji')?.outcome;
+    expect(outcome()).toBe('unclear');
+    expect(outcome({ known })).toBe('handled');
   });
 });
 

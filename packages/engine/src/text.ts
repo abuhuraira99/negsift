@@ -11,6 +11,12 @@ export function words(text: string): string[] {
     .filter(Boolean);
 }
 
+/** One form for singular and plural. Exact keywords match both, so "dog bed" and "dog beds" are one keyword. */
+export const sameKeyword = (text: string): string =>
+  words(text)
+    .map((w) => (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w))
+    .join(' ');
+
 /** True when the phrase appears in the text as whole words, in order and next to each other. */
 export function containsPhrase(textWords: readonly string[], phrase: readonly string[]): boolean {
   if (phrase.length === 0 || phrase.length > textWords.length) return false;

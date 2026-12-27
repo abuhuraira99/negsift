@@ -14,9 +14,12 @@ export interface Cell {
   readonly target: string;
   readonly matchType: MatchType;
   readonly totals: Totals;
-  /** Clicks per day for recent days only, so clicks too new to judge can be taken out later. */
+  /** Clicks per day for recent days only, so clicks too new to judge can be taken out later. Lines that cover several days are spread evenly. */
   recent: Map<number, number> | null;
 }
+
+/** The longest settling time a client can choose. */
+const RECENT_DAYS = 14;
 
 export interface AccountData {
   readonly platform: Platform;
@@ -87,13 +90,12 @@ export class Collector {
       data.cells.set(cellKey, cell);
     }
     addTo(cell.totals, fact);
-    if (fact.days === 1 && fact.clicks > 0) {
+    if (fact.clicks > 0) {
       cell.recent ??= new Map();
-      cell.recent.set(end, (cell.recent.get(end) ?? 0) + fact.clicks);
-      if (cell.recent.size > 14) {
-        const oldest = Math.min(...cell.recent.keys());
-        cell.recent.delete(oldest);
-      }
+      const share = fact.clicks / fact.days;
+      for (let day = Math.max(start, end - RECENT_DAYS + 1); day <= end; day++)
+        cell.recent.set(day, (cell.recent.get(day) ?? 0) + share);
+      while (cell.recent.size > RECENT_DAYS) cell.recent.delete(Math.min(...cell.recent.keys()));
     }
     if (fact.days <= 7) {
       const seriesKey = joinKey(fact.campaign, fact.target);
@@ -117,7 +119,7 @@ export function settledClicks(cell: Cell, last: number, settlingDays: number): n
   if (!cell.recent || settlingDays <= 0) return cell.totals.clicks;
   let fresh = 0;
   for (const [day, clicks] of cell.recent) if (day > last - settlingDays) fresh += clicks;
-  return cell.totals.clicks - fresh;
+  return Math.round(cell.totals.clicks - fresh);
 }
 
 export interface WeekPoint {

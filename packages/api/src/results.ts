@@ -1,6 +1,6 @@
 import { addDays, compareChanges } from '@negsift/engine';
 import type { Action, AppliedChange, Comparison, Fact, Platform } from '@negsift/engine';
-import { eachFact, getAccounts, getStructures, UNDONE } from './analysis.ts';
+import { eachFact, getAccounts, getSettings, getStructures, UNDONE } from './analysis.ts';
 import type { Sql } from './db.ts';
 
 export interface Result extends Comparison {
@@ -59,7 +59,8 @@ export async function getResults(tx: Sql, clientId: string): Promise<Result[]> {
     });
     details.push(i);
   }
-  return compareChanges(facts, changes).map((c, n) => {
+  const { settings } = await getSettings(tx, clientId);
+  return compareChanges(facts, changes, settings.settlingDays).map((c, n) => {
     const i = details[n] as (typeof items)[number];
     const account = byId.get(i.account_id) as (typeof accounts)[number];
     return {

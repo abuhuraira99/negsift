@@ -1,4 +1,4 @@
-import { addDays, DEFAULT_SETTINGS, previewRule, ruleProblem } from '@negsift/engine';
+import { addDays, DEFAULT_SETTINGS, formatDay, previewRule, ruleProblem } from '@negsift/engine';
 import type { Fact } from '@negsift/engine';
 import { Hono } from 'hono';
 import type { Context } from 'hono';
@@ -457,11 +457,17 @@ export function createApp(options: AppOptions): Hono<Env> {
            (select coalesce(jsonb_object_agg(status, n), '{}') from (select ${STATUS} as status, count(*)::int as n from suggestions s where s.client_id = c.id group by 1) q) as counts,
            (select coalesce(jsonb_agg(jsonb_build_object('currency', currency, 'micros', micros)), '[]') from
               (select a.currency, sum(s.weekly_micros)::bigint as micros from suggestions s join accounts a on a.id = s.account_id
-               where s.client_id = c.id and ${STATUS} in ('open', 'recommended') and s.kind in ('block', 'block_phrase', 'compete') group by a.currency) w) as waste,
+               where s.client_id = c.id and ${STATUS} in ('open', 'recommended') and s.kind in ('block', 'block_phrase') group by a.currency) w) as waste,
            (select jsonb_build_object('accounts', r.result->'accounts', 'drift', r.result->'drift', 'at', r.created_at) from runs r where r.client_id = c.id order by r.seq desc limit 1) as run
          from clients c where archived_at is null order by lower(c.name)`,
       );
-      if (can(p.role, 'read')) return c.json({ clients: rows });
+      if (can(p.role, 'read'))
+        return c.json({
+          clients: rows.map((r) => ({
+            ...r,
+            settings: { ...DEFAULT_SETTINGS, ...(r.settings as object) },
+          })),
+        });
       // A client's own login gets reports, not the agency's working view.
       return c.json({
         clients: rows.map((r) => ({
@@ -530,7 +536,19 @@ export function createApp(options: AppOptions): Hono<Env> {
             detail: { from: before?.settings ?? {}, to: input.settings },
           },
         ]);
-        await runAnalysis(tx, p, client);
+        const limits = (s: Record<string, unknown> | undefined): string =>
+          JSON.stringify([s?.goal, s?.margin ?? null, s?.campaignTargets ?? []]);
+        const [now] = await tx.query<{ settings: Record<string, unknown> }>(
+          'select settings from clients where id = $1',
+          [client],
+        );
+        await runAnalysis(
+          tx,
+          p,
+          client,
+          undefined,
+          limits(before?.settings) !== limits(now?.settings),
+        );
       }
       return c.json({ ok: true });
     }),
@@ -801,7 +819,21 @@ export function createApp(options: AppOptions): Hono<Env> {
       const { on } = await body(c, z.object({ on: check.day }));
       if (on > addDays(today(), 1))
         throw new ApiError(422, 'future', "The upload day can't be in the future.");
-      await markUploaded(tx, p, client, idOf(c, 'The export'), on);
+      const file = idOf(c, 'The export');
+      // The sample's reports end last week, so its uploads may be dated back to show what happens next.
+      if (!p.agency.is_sample) {
+        const [made] = await tx.query<{ day: string }>(
+          "select (created_at at time zone 'UTC')::date::text as day from exports where client_id = $1 and id = $2",
+          [client, file],
+        );
+        if (made && on < addDays(made.day, -1))
+          throw new ApiError(
+            422,
+            'too_early',
+            `This file was made on ${formatDay(made.day)}, so it can't have been uploaded before that.`,
+          );
+      }
+      await markUploaded(tx, p, client, file, on);
       await runAnalysis(tx, p, client);
       return c.json({ ok: true });
     }),

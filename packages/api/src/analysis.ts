@@ -347,6 +347,8 @@ export async function runAnalysis(
   clientId: string,
   /** Lines already in memory, exactly as stored. Saves the sample builder from reading back what it just wrote. */
   inMemory?: Iterable<Fact>,
+  /** Set when the goal changed. Approvals given under the old goal then have to hold up under the new one. */
+  goalChanged = false,
 ): Promise<AnalysisResult | null> {
   await tx.query('select pg_advisory_xact_lock(hashtext($1))', [`run:${clientId}`]);
   const { accounts, structures, known, settings } = await load(tx, clientId);
@@ -358,7 +360,9 @@ export async function runAnalysis(
   } else if (from)
     await eachFact(tx, clientId, accounts, { from, structures }, (f) => collector.add(f));
   const result = analyse(collector, settings, { known, rules });
+  const before = goalChanged ? await reopenApproved(tx, clientId) : [];
   await syncQueue(tx, scope, clientId, result.suggestions);
+  if (before.length > 0) await approveUnchanged(tx, clientId, before);
   const { suggestions, ...rest } = result;
   await tx.query(
     'insert into runs (agency_id, client_id, engine_version, settings, result) values ($1, $2, $3, $4, $5)',
@@ -375,6 +379,28 @@ export async function runAnalysis(
     [clientId],
   );
   return result;
+}
+
+const reopenApproved = (tx: Sql, clientId: string): Promise<{ id: string; action: Action }[]> =>
+  tx.query(
+    `update suggestions set status = 'open' where client_id = $1 and status = 'approved' returning id, data->'action' as action`,
+    [clientId],
+  );
+
+/** Puts back the approvals that the new goal still supports. The others return to the queue with a note. */
+async function approveUnchanged(
+  tx: Sql,
+  clientId: string,
+  before: readonly { id: string; action: Action }[],
+): Promise<void> {
+  await tx.query(
+    `update suggestions s set
+       status = case when s.data->'action' = b.action then 'approved' else 'open' end,
+       note = case when s.data->'action' = b.action then s.note else 'It was approved before the goal changed. Look at it again.' end
+     from jsonb_to_recordset($2::jsonb) as b(id uuid, action jsonb)
+     where s.client_id = $1 and s.id = b.id and s.status = 'open'`,
+    [clientId, JSON.stringify(before)],
+  );
 }
 
 /**

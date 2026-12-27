@@ -42,6 +42,15 @@ export const settings = z.object({
     z.object({ kind: z.literal('cpa'), targetMicros: micros.min(10_000), currency }),
   ]),
   margin: z.number().min(0.01).max(0.99).nullable(),
+  campaignTargets: z
+    .array(
+      z.object({
+        contains: z.string().trim().min(1).max(200),
+        target: z.number().positive().max(9_000_000_000_000),
+      }),
+    )
+    .max(50)
+    .default([]),
   brandTerms: terms,
   protectedTerms: terms,
   blockConfidence: z.number().min(0.7).max(0.99),

@@ -42,6 +42,8 @@ export interface Comparison {
 
 const MAX_WINDOW = 28;
 const MIN_AFTER = 7;
+/** Fewer clicks than this on either side and a better or worse return is chance. */
+const MIN_CLICKS = 10;
 
 type Matcher = (fact: Fact) => boolean;
 
@@ -92,7 +94,9 @@ export function compareChanges(
     const key = accountKey(change.platform, change.account, change.currency);
     const rows = byAccount.get(key) ?? [];
     const applied = toEpochDay(change.appliedOn);
-    const lastDay = Math.min((last.get(key) ?? applied) - settlingDays, applied + MAX_WINDOW);
+    // Spend is final at once. Orders keep arriving for some days, so a return is judged a little later.
+    const settling = change.action.type === 'negative' ? 0 : settlingDays;
+    const lastDay = Math.min((last.get(key) ?? applied) - settling, applied + MAX_WINDOW);
     const all = spans.get(key) ?? [];
     const windows = {
       after: pickWindow(
@@ -191,7 +195,8 @@ function judgeOutcome(action: Action, before: Side, after: Side, improved: numbe
     if (now <= was * 0.05) return 'stopped';
     return now <= was * 0.5 ? 'reduced' : 'still_spending';
   }
-  if (improved === null) return 'unclear';
+  if (improved === null || Math.min(before.totals.clicks, after.totals.clicks) < MIN_CLICKS)
+    return 'unclear';
   if (improved >= 0.8) return 'better';
   return improved <= 0.2 ? 'worse' : 'unclear';
 }

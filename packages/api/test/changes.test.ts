@@ -151,6 +151,49 @@ describe('deciding', () => {
   });
 });
 
+describe('bids', () => {
+  const good = (over: Partial<ReturnType<typeof line>> = {}): ReturnType<typeof line> =>
+    line({
+      day: DAY,
+      target: 'loose leaf',
+      matchType: 'phrase',
+      term: 'oolong tea',
+      clicks: 400,
+      costMicros: 200_000_000,
+      ordersMilli: 60_000,
+      salesMicros: 1_800_000_000,
+      ...over,
+    });
+
+  it('refuses a slipped decimal point and works out the weekly figure for an edited bid', async () => {
+    const d = await desk([good()]);
+    const row = (await d.find('loose leaf')) as QueueRow;
+    const action = row.data.action;
+    if (action.type !== 'bid') throw new Error('expected a bid');
+    const send = async (
+      toMicros: number,
+    ): Promise<{ status: number; body: { weekly_micros?: number } }> =>
+      d.v.call('PATCH', d.at(`/suggestions/${row.id}`), { ...action, toMicros });
+    expect((await send(57_000_000)).status).toBe(422);
+    const half = await send(500_000 + Math.round((action.toMicros - 500_000) / 2));
+    expect(half.body.weekly_micros).toBeCloseTo(row.weekly_micros / 2, -4);
+    expect((await d.find('loose leaf'))?.weekly_micros).toBe(half.body.weekly_micros);
+  });
+
+  it('sends approvals back to the queue when a new goal no longer supports them', async () => {
+    const d = await desk([good(), waste('tea length dress', 200)]);
+    await d.decide([await d.find('loose leaf'), await d.find('tea length dress')], {
+      type: 'approve',
+    });
+    const { clients } = await d.v.get<{ clients: { settings: object }[] }>('/clients');
+    await d.v.call('PATCH', d.at(''), {
+      settings: { ...clients[0]?.settings, goal: { kind: 'acos', target: 0.05 } },
+    });
+    expect(await d.find('tea length dress', 'approved')).toBeDefined();
+    expect(await d.find('loose leaf', 'approved')).toBeUndefined();
+  });
+});
+
 describe('files', () => {
   it('puts each change in one file only when two people press the button together', async () => {
     const d = await desk([waste('tea length dress', 200)]);
@@ -167,12 +210,16 @@ describe('files', () => {
       type: 'approve',
     });
     const made = await d.makeFile();
-    await d.v.post(d.at(`/exports/${made}/uploaded`), { on: '2026-12-08' });
+    const today = new Date().toISOString().slice(0, 10);
+    expect(
+      (await d.v.call('POST', d.at(`/exports/${made}/uploaded`), { on: '2026-01-08' })).status,
+    ).toBe(422);
+    await d.v.post(d.at(`/exports/${made}/uploaded`), { on: today });
     const undo = await d.v.post<{ id: string }>(d.at(`/exports/${made}/undo`));
     const list = async (): Promise<{ id: string; notUndone: number }[]> =>
       (await d.v.get<{ exports: { id: string; notUndone: number }[] }>(d.at('/exports'))).exports;
     expect((await list()).find((e) => e.id === made)?.notUndone).toBe(2);
-    await d.v.post(d.at(`/exports/${undo.id}/uploaded`), { on: '2026-12-09' });
+    await d.v.post(d.at(`/exports/${undo.id}/uploaded`), { on: today });
     expect((await list()).find((e) => e.id === made)?.notUndone).toBe(0);
     const { results } = await d.v.get<{ results: { undone: boolean }[] }>(d.at('/results'));
     expect(results.map((r) => r.undone)).toEqual([true, true]);

@@ -126,6 +126,9 @@ export async function readAmazonBulk(file: Blob): Promise<AccountStructure | nul
   return found ? new AccountStructure('amazon', entities) : null;
 }
 
+/** Amazon adds these to its own bulk files and skips them on upload. They let a person check a file by name. */
+const NAMES = ['Campaign Name (Informational only)', 'Ad Group Name (Informational only)'] as const;
+
 const SP_HEADER = [
   'Product',
   'Entity',
@@ -158,6 +161,7 @@ const SP_HEADER = [
   'Shopper Cohort Type',
   'Sites',
   'Off-Amazon ad serving',
+  ...NAMES,
 ] as const;
 
 const SB_HEADER = [
@@ -189,6 +193,7 @@ const SB_HEADER = [
   'Native Language Keyword',
   'Native Language Locale',
   'Product Targeting Expression',
+  ...NAMES,
 ] as const;
 
 const SB_LEGACY_HEADER = [
@@ -213,6 +218,7 @@ const SB_LEGACY_HEADER = [
   'Keyword Text',
   'Match Type',
   'Product Targeting Expression',
+  ...NAMES,
 ] as const;
 
 const HEADERS: Record<string, readonly string[]> = {
@@ -353,6 +359,8 @@ export const amazonExporter: Exporter = {
           'Campaign ID': place.campaignId,
           ...(adGroup === '' ? {} : { 'Ad Group ID': place.adGroupId }),
           State: 'enabled',
+          'Campaign Name (Informational only)': campaign,
+          'Ad Group Name (Informational only)': adGroup,
           ...(asin
             ? { 'Product Targeting Expression': `asin="${text.toUpperCase()}"` }
             : {
@@ -418,6 +426,8 @@ export const amazonExporter: Exporter = {
           'Campaign ID': place.campaignId,
           'Ad Group ID': place.adGroupId,
           State: 'enabled',
+          'Campaign Name (Informational only)': action.campaign,
+          'Ad Group Name (Informational only)': action.adGroup,
           Bid: toDecimal(money(action.bidMicros, currency)),
           'Keyword Text': action.text,
           'Match Type': 'exact',
@@ -478,6 +488,8 @@ export const amazonExporter: Exporter = {
           'Ad Group ID': entity.adGroupId,
           [entity.kind === 'keyword' ? 'Keyword ID' : 'Product Targeting ID']: entity.id,
           State: entity.state || 'enabled',
+          'Campaign Name (Informational only)': action.campaign,
+          'Ad Group Name (Informational only)': action.adGroup,
           Bid: toDecimal(money(bid, currency)),
         });
         put(sheets, sheetFor(entity), cells(action.toMicros));

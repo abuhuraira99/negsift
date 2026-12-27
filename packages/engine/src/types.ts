@@ -54,6 +54,11 @@ export interface ClientSettings {
   readonly goal: Goal;
   /** Profit before ads as a share of the sale price. Null when the client hasn't shared it. */
   readonly margin: number | null;
+  /**
+   * Other targets for campaigns whose name contains a text, in the goal's own unit: a share for ACOS,
+   * a multiple for ROAS, micros for cost per order. The first match counts.
+   */
+  readonly campaignTargets: readonly { readonly contains: string; readonly target: number }[];
   readonly brandTerms: readonly string[];
   readonly protectedTerms: readonly string[];
   /** How sure the tool must be before it suggests blocking a search. */
@@ -71,6 +76,7 @@ export interface ClientSettings {
 export const DEFAULT_SETTINGS: ClientSettings = {
   goal: { kind: 'acos', target: 0.3 },
   margin: null,
+  campaignTargets: [],
   brandTerms: [],
   protectedTerms: [],
   blockConfidence: 0.9,
@@ -107,14 +113,16 @@ export interface Evidence {
   /** Orders per click needed to reach the limit at the current click cost. */
   readonly neededRate: number;
   readonly orderValueMicros: number | null;
-  /** The limit used: the client's break-even or target. */
-  readonly limit: 'break-even' | 'target';
+  /** The limit used: the client's break-even or target. Twice the target stands in for a break-even nobody gave. */
+  readonly limit: 'break-even' | 'target' | 'twice-target';
   readonly allowedCostPerOrderMicros: number;
   /** Probability that the statement in the reason is true. */
   readonly confidence: number;
   /** 90% range for the true orders per click. */
   readonly rateLow: number;
   readonly rateHigh: number;
+  /** Spend of this keyword on searches that are blocked, or suggested for blocking, and so not counted here. */
+  readonly leftOutMicros?: number;
 }
 
 export type Action =
@@ -258,7 +266,8 @@ export interface Overlap {
   readonly term: string;
   readonly totals: Totals;
   readonly campaigns: readonly { readonly campaign: string; readonly totals: Totals }[];
-  readonly outcome: 'suggested' | 'unclear' | 'protected';
+  /** 'handled' when negatives already leave it one campaign or none. */
+  readonly outcome: 'suggested' | 'unclear' | 'protected' | 'handled';
 }
 
 /** What the account already contains, from a bulk file or an earlier export. */

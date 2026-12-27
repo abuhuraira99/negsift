@@ -67,7 +67,7 @@ async function insertWeeks(
   }));
   const made = await tx.query<{ id: string; name: string }>(
     `insert into imports (agency_id, client_id, account_id, kind, status, format_id, file_name, file_hash, bytes, grain, range_from, range_to, products, rows, accepted, cost_micros, created_by, created_at)
-     select $1, $2, $3, 'report', 'ready', $4, r.name, r.hash, r.bytes, $5, r."from", r."to", $6, r.rows, r.rows, r.cost, $7, (r."to" + 1)::timestamp at time zone 'UTC' + interval '9 hours'
+     select $1, $2, $3, 'report', 'ready', $4, r.name, r.hash, r.bytes, $5, r."from", r."to", $6, r.rows, r.rows, r.cost, $7, r."to"::timestamp at time zone 'UTC' + interval '18 hours'
      from jsonb_to_recordset($8::jsonb) as r(n int, "from" date, "to" date, name text, hash text, bytes bigint, rows int, cost bigint) order by r.n returning id, file_name as name`,
     [
       scope.agencyId,
@@ -161,8 +161,8 @@ export async function createSample(
       );
       if (!client) throw new Error('sample client not created');
       clientIds.push(client.id);
-      const analyst = scopeOf('analyst', `${addDays(changeDay, 1)}T09:10:00Z`);
-      const approver = scopeOf('approver', `${addDays(changeDay, 1)}T10:25:00Z`);
+      const analyst = scopeOf('analyst', `${changeDay}T18:10:00Z`);
+      const approver = scopeOf('approver', `${changeDay}T19:25:00Z`);
       const accounts: { id: string; world: World }[] = [];
       const lines: Fact[] = [];
       for (const a of spec.accounts) {
@@ -223,7 +223,7 @@ export async function createSample(
         await markUploaded(tx, approver, client.id, made.id, changeDay);
         await tx.query('update exports set created_at = $2 where id = $1', [
           made.id,
-          `${addDays(changeDay, 1)}T10:40:00Z`,
+          `${changeDay}T19:40:00Z`,
         ]);
         changes.set(
           id,
@@ -240,7 +240,7 @@ export async function createSample(
         });
         await insertWeeks(
           tx,
-          scopeOf('analyst', `${addDays(historyEnd, 1)}T08:55:00Z`),
+          scopeOf('analyst', `${historyEnd}T18:55:00Z`),
           client.id,
           id,
           world,
@@ -249,7 +249,7 @@ export async function createSample(
         for (const f of later) lines.push({ ...f, account: id });
         await importSetup(
           tx,
-          scopeOf('analyst', `${addDays(historyEnd, 1)}T09:00:00Z`),
+          scopeOf('analyst', `${historyEnd}T19:00:00Z`),
           client.id,
           id,
           setupFile(

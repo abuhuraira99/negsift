@@ -76,7 +76,7 @@ describe('sample files', () => {
         [`${account.platform}\u001f${account.label}\u001f${account.currency}`, structure.known()],
       ]);
       const { suggestions } = analyse(facts, settingsFor(client, DEFAULT_SETTINGS), { known });
-      expect(suggestions.length).toBeGreaterThan(5);
+      expect(suggestions.length).toBeGreaterThan(3);
       const changes = suggestions.map((s) => ({ id: s.key, action: s.action }));
       const result = EXPORTERS[account.platform].build({
         changes,

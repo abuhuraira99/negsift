@@ -187,7 +187,9 @@ describe('the weekly routine', () => {
       });
     const again = await queue();
     expect(again.map((r) => r.id)).not.toContain(refused.id);
-    for (const b of blocks) expect(again.map((r) => r.subject)).not.toContain(b.subject);
+    // The other ad account may still have the same search open. That is its own decision.
+    const here = again.filter((r) => r.account_id === account.id).map((r) => r.subject);
+    for (const b of blocks) expect(here).not.toContain(b.subject);
     expect(
       again.some(
         (r) =>

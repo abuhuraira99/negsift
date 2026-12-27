@@ -25,7 +25,13 @@ A client's login sees shared reports only. Settings, the queue and the log are r
 - The session cookie is HttpOnly and SameSite=Lax, and Secure when `HTTPS=1`. Only a hash of it is stored.
 - Ten attempts in 15 minutes per address and per email. An unknown email takes the same time and gives the same answer as a wrong password.
 - A request that changes something is refused when it comes from another website.
-- Invitation links work once, for seven days, and only their hash is stored.
+- Invitation links work once, for seven days, and only their hash is stored. Someone who was removed can be invited again, and then sets a new password.
+
+## Two people at once
+
+Changes to one client happen one at a time, held by a lock in the database. An approval names the version of the suggestion that was on screen, and is refused if the numbers or the action changed since. A brand name or protected search is checked when a change is suggested, when it is approved and when the file is made.
+
+The server decides what an edit may change. A new bid of more than five times the current one is refused as a likely slip.
 
 ## Files that come in
 
@@ -44,7 +50,8 @@ Each entry includes a hash of the entry before it. A trigger refuses updates. So
 ## Not covered
 
 - There is no two-step sign-in, single sign-on or password reset by email. An owner has to invite someone again.
-- Rate limits are kept in memory, per process.
+- Rate limits are kept in memory, per process. Behind a proxy, set `TRUST_PROXY=1` only when exactly one proxy adds the visitor's address.
+- A public server lets anyone open a sample workspace. Each one is deleted after a day and holds up to 400,000 lines.
 - In the browser version, anyone who can use that browser profile can open the data.
 
 To report a problem, see [SECURITY.md](../SECURITY.md).

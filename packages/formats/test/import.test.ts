@@ -1,6 +1,15 @@
 import { zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
-import { ImportError, inspect, readAll, writeCsv, writeXlsx } from '../src/index.ts';
+import {
+  ImportError,
+  inspect,
+  missingFields,
+  readAll,
+  readReport,
+  writeCsv,
+  writeXlsx,
+} from '../src/index.ts';
+import type { FormatSpec } from '../src/index.ts';
 import { blobOf, importAll } from './helpers.ts';
 
 const csv = (rows: string[][]): string => writeCsv(rows);
@@ -46,6 +55,42 @@ const spRow = (over: Record<string, string> = {}): string[] => {
   };
   return SP.map((h) => over[h] ?? base[h] ?? '');
 };
+
+describe('Google reports in German', () => {
+  it('are recognised, with their match types and total line', async () => {
+    const text = [
+      'Bericht zu Suchbegriffen',
+      '1. Dezember 2026 - 7. Dezember 2026',
+      'Suchbegriff,Keyword-Option,Kampagne,Anzeigengruppe,Keyword,Tag,Währungscode,Kosten,Impr.,Klicks,Conversions,Conv.-Wert',
+      'hundebett waschbar,Genau passend,Betten,Hund,hundebett,2026-12-02,EUR,"12,50",300,10,"1,00","49,90"',
+      'Gesamt: Suchbegriffe,,,,,,EUR,"12,50",300,10,"1,00","49,90"',
+    ].join('\n');
+    const file = new Blob([text]);
+    const found = await inspect(file, 'bericht.csv');
+    expect(found.candidates[0]?.format.id).toBe('google-search-terms');
+    expect(found.currency).toBe('EUR');
+    expect(missingFields(found.mapping)).toEqual([]);
+    const reader = readReport(file, {
+      format: found.candidates[0]?.format as FormatSpec,
+      mapping: found.mapping,
+      headerRow: found.headerRow,
+      sheet: found.sheet,
+      currency: 'EUR',
+      account: 'DE',
+      decimalMark: found.decimalMark ?? ',',
+      dateOrder: found.dateOrder ?? 'dmy',
+      range: found.range,
+    });
+    const facts = [];
+    for await (const batch of reader) facts.push(...batch.facts);
+    expect(facts).toHaveLength(1);
+    expect(facts[0]).toMatchObject({
+      costMicros: 12_500_000,
+      salesMicros: 49_900_000,
+      matchType: 'exact',
+    });
+  });
+});
 
 describe('Amazon', () => {
   it('reads the old Sponsored Products report', async () => {

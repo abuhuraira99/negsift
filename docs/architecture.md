@@ -67,7 +67,7 @@ stateDiagram-v2
   Snoozed --> Open: day reached
   Open --> Rejected: with a reason
   Rejected --> Open: spent twice as much since
-  Approved --> Open: put back
+  Approved --> Open: put back, or the goal changed
   Approved --> Exported: file made
   Exported --> Approved: file discarded
   Exported --> Uploaded: person says when
@@ -76,7 +76,9 @@ stateDiagram-v2
   Gone --> Open: evidence is back
 ```
 
-Every arrow made by a person adds a line to the log. A changed bid rests for 28 days of new data before the same bid is judged again, because until then most of the evidence is from before the change.
+Every arrow made by a person adds a line to the log. A new goal is checked against approvals that were not sent yet, and those it no longer supports go back to the queue. An undo file covers only what the first file added, change by change.
+
+A changed bid rests for 28 days of new data before the same bid is judged again, because until then most of the evidence is from before the change.
 
 ## Data model
 

@@ -4,7 +4,7 @@ import { Collector, settledClicks } from './collect.ts';
 import type { AccountData, Cell } from './collect.ts';
 import { fromEpochDay } from './dates.ts';
 import { findDrift } from './drift.ts';
-import { blendOrderValue, clicksUntilSure, judge } from './evidence.ts';
+import { blendOrderValue, clicksUntilSure, judge, settingsFor } from './evidence.ts';
 import type { Expectation, Judgement } from './evidence.ts';
 import { accountKey, bidKey, isAsin, isPlaceholder, joinKey } from './keys.ts';
 import { minorDigits } from './money.ts';
@@ -13,7 +13,7 @@ import { ruleMatches, subjectOf } from './rules.ts';
 import type { Rule } from './rules.ts';
 import { beliefHigher, beliefMean, fitMix } from './stats.ts';
 import type { Belief, Mix } from './stats.ts';
-import { createProtector, negativeBlocks, words } from './text.ts';
+import { createProtector, negativeBlocks, sameKeyword, words } from './text.ts';
 import type { Protection } from './text.ts';
 import { addTo, clickCost, emptyTotals, orders, sumTotals } from './totals.ts';
 import type {
@@ -94,12 +94,12 @@ class Baseline {
     const observations: { clicks: number; orders: number }[] = [];
     for (const term of terms) {
       if (term.protection?.kind === 'brand') continue;
-      observations.push({ clicks: term.settled, orders: orders(term.totals) });
+      observations.push({ clicks: term.totals.clicks, orders: orders(term.totals) });
       for (const [key, place] of term.places) {
         let group = this.#groups.get(key);
         if (!group) this.#groups.set(key, (group = { clicks: 0, orders: 0, sales: 0 }));
         for (const bucket of [group, this.#account]) {
-          bucket.clicks += place.settled;
+          bucket.clicks += place.totals.clicks;
           bucket.orders += orders(place.totals);
           bucket.sales += place.totals.salesMicros;
         }
@@ -220,6 +220,8 @@ class AccountAnalysis {
   /** Term and ad group pairs the tool wants blocked. Keeps waste from being counted twice. */
   readonly #blocked = new Set<string>();
   readonly #wasted = new Set<PlaceData>();
+  /** Whether a negative in the account already stops a search in an ad group. */
+  readonly #stopped = new Map<string, boolean>();
   readonly #negatives = new Map<string, NonNullable<Known['negatives']>[number][]>();
   readonly #blockRules: readonly Rule[];
   /** Spend the platform reports without saying what was searched. */
@@ -326,20 +328,32 @@ class AccountAnalysis {
       from: this.#from,
       to: this.#to,
       expectation,
-      settings: this.#settings,
+      settings: this.#settingsFor(places),
       limit,
       currency: this.#data.currency,
       claim,
     });
   }
 
-  #alreadyBlocked(term: string, place: PlaceData): boolean {
+  #settingsFor(places: readonly { readonly campaign: string }[]): ClientSettings {
+    return settingsFor(this.#settings, new Set(places.map((p) => p.campaign)));
+  }
+
+  #alreadyBlocked(
+    term: string,
+    place: { readonly campaign: string; readonly adGroup: string },
+  ): boolean {
     const rules = this.#negatives.get(place.campaign);
-    return (
-      rules?.some(
+    if (!rules) return false;
+    const key = joinKey(term, place.campaign, place.adGroup);
+    let blocked = this.#stopped.get(key);
+    if (blocked === undefined) {
+      blocked = rules.some(
         (n) => (n.adGroup === '' || n.adGroup === place.adGroup) && negativeBlocks(n, term),
-      ) ?? false
-    );
+      );
+      this.#stopped.set(key, blocked);
+    }
+    return blocked;
   }
 
   #judgeTerms(): void {
@@ -357,6 +371,10 @@ class AccountAnalysis {
         if (!blocked && campaigns.size > 1 && this.#tryCompete(term, campaigns))
           outcome = 'suggested';
         if (blocked) outcome = 'suggested';
+        const live = [...campaigns.values()].filter((list) =>
+          list.some((p) => !this.#alreadyBlocked(term.term, p)),
+        );
+        if (outcome === 'unclear' && live.length < 2) outcome = 'handled';
       }
       if (campaigns.size > 1) {
         this.overlaps.push({
@@ -423,7 +441,7 @@ class AccountAnalysis {
         term.term,
         losing,
         evidence,
-        blockReason(evidence, this.#settings, this.#data.currency, losing.length),
+        blockReason(evidence, this.#settingsFor(places), this.#data.currency, losing.length),
         [],
         sure ? undefined : rule?.name,
       );
@@ -506,7 +524,7 @@ class AccountAnalysis {
       term.term,
       places,
       result.evidence,
-      competeReason(this.#data.currency, sides.length, winner, totals, this.#settings),
+      competeReason(this.#data.currency, sides.length, winner, totals, this.#settingsFor(places)),
       winner.places,
     );
     return true;
@@ -523,7 +541,8 @@ class AccountAnalysis {
   ): void {
     for (const place of places) {
       this.#blocked.add(joinKey(term, place.campaign, place.adGroup));
-      this.#wasted.add(place);
+      // Spend in the weaker campaign isn't waste. The search sells, and some of it moves to the better one.
+      if (kind === 'block') this.#wasted.add(place);
     }
     this.suggestions.push({
       ...this.#base(),
@@ -661,7 +680,8 @@ class AccountAnalysis {
 
   #findPromotions(): void {
     if (!this.#can.addExactKeyword) return;
-    const exact = new Set(this.#known.exactKeywords ?? []);
+    const exact = new Set([...(this.#known.exactKeywords ?? [])].map(sameKeyword));
+    const found = new Map<string, Suggestion>();
     const homes = new Map<
       string,
       {
@@ -673,7 +693,7 @@ class AccountAnalysis {
       }
     >();
     for (const cell of this.#data.cells.values()) {
-      if (cell.matchType === 'exact') exact.add(words(cell.target).join(' '));
+      if (cell.matchType === 'exact') exact.add(sameKeyword(cell.target));
       if (cell.matchType === 'exact' || cell.matchType === 'phrase' || cell.matchType === 'broad') {
         const key = joinKey(cell.campaign, cell.adGroup);
         let home = homes.get(key);
@@ -695,8 +715,11 @@ class AccountAnalysis {
     for (const term of this.#terms.values()) {
       if (term.protection || isAsin(term.term) || orders(term.totals) < PROMOTE_MIN_ORDERS)
         continue;
-      const text = words(term.term).join(' ');
+      const text = sameKeyword(term.term);
       if (exact.has(text)) continue;
+      // "dog bed" and "dog beds" would be the same keyword twice. The one with more orders is added.
+      const twin = found.get(text);
+      if (twin && twin.evidence.totals.ordersMilli >= term.totals.ordersMilli) continue;
       const places = [...term.places.values()].filter((p) => p.totals.clicks > 0);
       const result = this.#judge(places, term.totals, term.settled, 'target', 'earns');
       if (!result || result.evidence.confidence < this.#settings.changeConfidence) continue;
@@ -713,7 +736,8 @@ class AccountAnalysis {
         let score = 0;
         for (const w of wanted) if (h.vocabulary.has(w)) score += 1;
         if (score === 0) continue;
-        if (h.exact > 0) score += 2;
+        // An ad group that already holds exact keywords always wins over one that doesn't.
+        if (h.exact > 0) score += 1000;
         if (h.campaign === best.campaign) score += 1;
         if (score > bestScore) {
           bestScore = score;
@@ -738,12 +762,12 @@ class AccountAnalysis {
             })[m],
         )
         .join(' and ');
-      this.suggestions.push({
+      found.set(text, {
         ...this.#base(),
         key: this.#key('promote', term.term),
         kind: 'promote',
         subject: term.term,
-        reason: promoteReason(evidence, this.#settings, this.#data.currency, via),
+        reason: promoteReason(evidence, this.#settingsFor(places), this.#data.currency, via),
         stakeMicros: term.totals.costMicros,
         weeklyMicros: this.#weekly(term.totals.costMicros),
         evidence,
@@ -764,6 +788,7 @@ class AccountAnalysis {
         },
       });
     }
+    this.suggestions.push(...found.values());
   }
 
   #weekly(micros: number): number {
@@ -775,44 +800,59 @@ class AccountAnalysis {
     return Math.max(step, Math.round(micros / step) * step);
   }
 
-  /** Bids are set per keyword, so its searches are judged together, minus the ones about to be blocked. */
+  /**
+   * Bids are set per keyword, so its searches are judged together. A cut leaves out the searches suggested
+   * for blocking, so the keyword isn't punished for them twice. A raise counts them, because nobody has
+   * agreed to block them yet.
+   */
   #findBids(): void {
     const protect = createProtector(this.#settings.brandTerms, this.#settings.protectedTerms);
-    const targets = new Map<string, { cell: Cell; place: PlaceData; removed: number }>();
+    const targets = new Map<
+      string,
+      { cell: Cell; place: PlaceData; whole: PlaceData; blocked: number; suggested: number }
+    >();
     for (const cell of this.#data.cells.values()) {
       if (!this.#can.bidMatchTypes.includes(cell.matchType) || cell.target === '') continue;
       const key = bidKey(cell.campaign, cell.adGroup, cell.target, cell.matchType);
       let entry = targets.get(key);
       if (!entry) {
-        entry = {
-          cell,
-          removed: 0,
-          place: {
-            campaign: cell.campaign,
-            adGroup: cell.adGroup,
-            adProduct: cell.adProduct,
-            cells: [],
-            totals: emptyTotals(),
-            settled: 0,
-          },
-        };
+        const empty = (): PlaceData => ({
+          campaign: cell.campaign,
+          adGroup: cell.adGroup,
+          adProduct: cell.adProduct,
+          cells: [],
+          totals: emptyTotals(),
+          settled: 0,
+        });
+        entry = { cell, blocked: 0, suggested: 0, place: empty(), whole: empty() };
         targets.set(key, entry);
       }
-      if (this.#blocked.has(joinKey(cell.term, cell.campaign, cell.adGroup))) {
-        entry.removed += cell.totals.costMicros;
+      if (this.#alreadyBlocked(cell.term, cell)) {
+        entry.blocked += cell.totals.costMicros;
         continue;
       }
-      entry.place.cells.push(cell);
-      addTo(entry.place.totals, cell.totals);
-      entry.place.settled += settledClicks(cell, this.#data.last, this.#settings.settlingDays);
+      const settled = settledClicks(cell, this.#data.last, this.#settings.settlingDays);
+      const suggested = this.#blocked.has(joinKey(cell.term, cell.campaign, cell.adGroup));
+      if (suggested) entry.suggested += cell.totals.costMicros;
+      for (const side of suggested ? [entry.whole] : [entry.place, entry.whole]) {
+        side.cells.push(cell);
+        addTo(side.totals, cell.totals);
+        side.settled += settled;
+      }
     }
-    for (const [key, { cell, place, removed }] of targets) {
-      if (this.#known.restingBids?.has(key)) continue;
+    for (const [key, { cell, place: kept, whole, blocked, suggested }] of targets) {
+      if (this.#known.restingBids?.has(key) || protect(cell.target)) continue;
+      const cutting =
+        kept.settled >= this.#settings.minClicksToBlock
+          ? this.#judge([kept], kept.totals, kept.settled, 'target', 'loses')
+          : null;
+      const cut =
+        cutting !== null && cutting.evidence.confidence >= this.#settings.changeConfidence;
+      const place = cut ? kept : whole;
       const { totals, settled } = place;
-      if (settled < this.#settings.minClicksToBlock || protect(cell.target)) continue;
-      const losing = this.#judge([place], totals, settled, 'target', 'loses');
+      if (settled < this.#settings.minClicksToBlock) continue;
+      const losing = cut ? cutting : this.#judge([place], totals, settled, 'target', 'loses');
       if (!losing) continue;
-      const cut = losing.evidence.confidence >= this.#settings.changeConfidence;
       const raise =
         !cut &&
         1 - losing.evidence.confidence >= this.#settings.changeConfidence &&
@@ -830,6 +870,8 @@ class AccountAnalysis {
       const base = current ?? clickCost(totals);
       const next = this.#roundBid(base * (1 + change));
       if (next === current) continue;
+      const leftOut = { blocked, suggested: cut ? suggested : 0 };
+      const leftOutMicros = leftOut.blocked + leftOut.suggested;
       this.suggestions.push({
         ...this.#base(),
         key: this.#key('bid', key),
@@ -837,14 +879,15 @@ class AccountAnalysis {
         subject: cell.target,
         reason: bidReason(
           result.evidence,
-          this.#settings,
+          this.#settingsFor([place]),
           this.#data.currency,
           next / base - 1,
-          removed,
+          leftOut,
+          change === -this.#settings.maxBidCut || change === this.#settings.maxBidRaise,
         ),
         stakeMicros: totals.costMicros,
         weeklyMicros: Math.round(this.#weekly(totals.costMicros) * Math.abs(next / base - 1)),
-        evidence: result.evidence,
+        evidence: leftOutMicros > 0 ? { ...result.evidence, leftOutMicros } : result.evidence,
         places: [toPlace(place)],
         action: {
           type: 'bid',

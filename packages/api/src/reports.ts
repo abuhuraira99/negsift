@@ -53,6 +53,8 @@ export interface ReportNotes {
   readonly next?: string;
 }
 
+const WATCHED = 4;
+
 export async function buildReport(
   tx: Sql,
   clientId: string,
@@ -153,13 +155,16 @@ export async function buildReport(
     }),
     changes: results.filter((r) => !r.undone && r.uploadedOn >= beforeFrom && r.uploadedOn <= to),
     pending: pending?.n ?? 0,
-    watch: (run?.result.watch ?? []).slice(0, 8).map((w) => ({
-      term: w.term,
-      account: accounts.find((a) => a.id === w.account)?.label ?? '',
-      currency: w.currency,
-      costMicros: w.totals.costMicros,
-      clicks: w.totals.clicks,
-    })),
+    // The largest few of each account. Amounts in different currencies can't share one ranking.
+    watch: accounts
+      .flatMap((a) => (run?.result.watch ?? []).filter((w) => w.account === a.id).slice(0, WATCHED))
+      .map((w) => ({
+        term: w.term,
+        account: accounts.find((a) => a.id === w.account)?.label ?? '',
+        currency: w.currency,
+        costMicros: w.totals.costMicros,
+        clicks: w.totals.clicks,
+      })),
   };
 }
 

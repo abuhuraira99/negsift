@@ -261,8 +261,17 @@ export async function finishImport(
      from facts where import_id = $1`,
     [importId],
   );
-  if (!found?.from || !found.to)
-    throw new ApiError(422, 'no_rows', 'None of the lines could be read, so nothing was imported.');
+  if (!found?.from || !found.to) {
+    const [why] = await tx.query<{ reason: string }>(
+      'select reason from import_rejects where import_id = $1 group by reason order by count(*) desc limit 1',
+      [importId],
+    );
+    throw new ApiError(
+      422,
+      'no_rows',
+      `None of the lines could be read, so nothing was imported.${why ? ` ${why.reason}` : ''}`,
+    );
+  }
   const { from, to } = found;
 
   if (input.grain === 'period') {

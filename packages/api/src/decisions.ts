@@ -1,4 +1,5 @@
 import {
+  clickCost,
   createProtector,
   formatDay,
   formatMoney,
@@ -39,15 +40,17 @@ export const STATUS = `case when status = 'snoozed' and snooze_until <= current_
 const COLUMNS = `id, account_id, kind, subject, ${STATUS} as status, weekly_micros, cost_micros, confidence, data, edited, note, snooze_until::text,
   md5(coalesce(edited, data->'action')::text || (data->'evidence')::text) as version`;
 
-export const getQueue = (
+export const getQueue = async (
   tx: Sql,
   clientId: string,
   statuses: readonly Status[],
 ): Promise<QueueRow[]> =>
-  tx.query<QueueRow>(
-    `select ${COLUMNS} from suggestions where client_id = $1 and ${STATUS} = any ($2::text[]) order by weekly_micros desc, key`,
-    [clientId, statuses],
-  );
+  (
+    await tx.query<QueueRow>(
+      `select ${COLUMNS} from suggestions where client_id = $1 and ${STATUS} = any ($2::text[]) order by weekly_micros desc, key`,
+      [clientId, statuses],
+    )
+  ).map(withWeekly);
 
 export type Decision =
   | { readonly type: 'approve' }
@@ -198,6 +201,31 @@ export async function decide(
 const needsPlace = (action: Action): boolean =>
   action.type === 'keyword' && (action.campaign === '' || action.adGroup === '');
 
+const show = (micros: number, currency: string): string => formatMoney(money(micros, currency));
+
+/** A bid this far above today's is a slip of the keyboard. */
+const MOST_TIMES_THE_BID = 5;
+
+/** What the keyword bids now, or what its clicks cost when no bid is known. */
+const usualBid = (s: Suggestion): number =>
+  (s.action.type === 'bid' ? s.action.fromMicros : null) ??
+  Math.round(clickCost(s.evidence.totals));
+
+/** Money a week an edited bid moves. The stored figure belongs to the bid that was suggested. */
+function withWeekly<T extends QueueRow>(row: T): T {
+  const { edited, data } = row;
+  if (edited?.type !== 'bid' || data.action.type !== 'bid') return row;
+  const usual = usualBid(data);
+  const suggested = Math.abs(data.action.toMicros / usual - 1);
+  if (suggested === 0) return row;
+  return {
+    ...row,
+    weekly_micros: Math.round(
+      (data.weeklyMicros * Math.abs(edited.toMicros / usual - 1)) / suggested,
+    ),
+  };
+}
+
 const spot = (p: { campaign: string; adGroup: string }): string => `${p.campaign}\n${p.adGroup}`;
 
 /** Takes only what a person may change from an edit. Everything else stays as the engine suggested it. */
@@ -285,6 +313,15 @@ export async function edit(
   const original = row.data.action;
   const { settings } = await getSettings(tx, clientId);
   const next = merge(original, action);
+  const usual = next.type === 'negative' ? null : usualBid(row.data);
+  const wanted = next.type === 'bid' ? next.toMicros : next.type === 'keyword' ? next.bidMicros : 0;
+  if (usual && wanted > usual * MOST_TIMES_THE_BID) {
+    throw new ApiError(
+      422,
+      'bid_too_high',
+      `${show(wanted, row.data.currency)} is more than ${MOST_TIMES_THE_BID} times what a click costs here now (${show(usual, row.data.currency)}). Check the decimal point.`,
+    );
+  }
   const guarded = guardedBy(next, settings);
   if (guarded)
     throw new ApiError(
@@ -316,7 +353,7 @@ export async function edit(
       detail: { from: row.edited ?? original, to: next },
     },
   ]);
-  return saved;
+  return withWeekly(saved);
 }
 
 /** Every imported line behind a suggestion, with the file and row it came from. */

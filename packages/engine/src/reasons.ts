@@ -30,8 +30,18 @@ const expected = (n: number): string => (n < 10 ? n.toFixed(1) : String(Math.rou
 
 /** The client's limit in the client's own terms. */
 export function limitText(settings: ClientSettings, evidence: Evidence, currency: string): string {
+  if (evidence.limit === 'twice-target') {
+    const { goal } = settings;
+    const limit =
+      goal.kind === 'cpa'
+        ? `${cash(goal.targetMicros, currency)} per order`
+        : goal.kind === 'acos'
+          ? `${percent(goal.target)} target ACOS`
+          : `${goal.target.toFixed(1)}x target ROAS`;
+    return `${limit} (blocked only past twice the target, as no margin is set)`;
+  }
   if (settings.goal.kind === 'cpa') {
-    return `${cash(settings.goal.targetMicros, currency)} per order`;
+    return `${cash(evidence.allowedCostPerOrderMicros, currency)} ${evidence.limit === 'break-even' ? 'break-even' : 'target'} per order`;
   }
   if (evidence.limit === 'break-even' && settings.margin !== null) {
     const target = settings.goal.kind === 'acos' ? settings.goal.target : 1 / settings.goal.target;
@@ -85,12 +95,14 @@ export function bidReason(
   settings: ClientSettings,
   currency: string,
   change: number,
-  removedMicros: number,
+  leftOut: { readonly blocked: number; readonly suggested: number },
+  capped: boolean,
 ): string {
-  const after =
-    removedMicros > 0
-      ? ` after leaving out ${cash(removedMicros, currency)} of searches to block`
-      : '';
+  const parts = [
+    leftOut.suggested > 0 && `${cash(leftOut.suggested, currency)} of searches to block`,
+    leftOut.blocked > 0 && `${cash(leftOut.blocked, currency)} of searches already blocked`,
+  ].filter(Boolean);
+  const after = parts.length > 0 ? ` after leaving out ${parts.join(' and ')}` : '';
   const result =
     e.totals.ordersMilli === 0
       ? `Spent ${cash(e.totals.costMicros, currency)} on ${plural(e.totals.clicks, 'click')} with no orders`
@@ -102,7 +114,7 @@ export function bidReason(
         ? 'below'
         : 'above'
       : direction;
-  return `${result}${after}, ${side} the ${limitText(settings, e, currency)}, so the bid can ${change < 0 ? 'drop' : 'rise'} ${percent(Math.abs(change))}.`;
+  return `${result}${after}, ${side} the ${limitText(settings, e, currency)}, so the bid can ${change < 0 ? 'drop' : 'rise'} ${percent(Math.abs(change))}${capped ? ', the most allowed in one step' : ''}.`;
 }
 
 export function competeReason(

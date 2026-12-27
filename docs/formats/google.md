@@ -92,7 +92,7 @@ Impr.
 Impressions
 ```
 
-A header can carry a currency suffix such as `Cost (USD)`. Headers and total labels are translated when the account language is not English.
+A header can carry a currency suffix such as `Cost (USD)`. Headers and total labels are translated when the account language is not English. Negsift also knows the German names, such as `Suchbegriff` and `Conv.-Wert`. They were not checked against a real German export. For other languages, match the columns by hand once and the choice is remembered.
 
 | Column | Meaning |
 | --- | --- |

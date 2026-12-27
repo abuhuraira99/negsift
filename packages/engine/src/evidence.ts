@@ -29,7 +29,7 @@ export function blendOrderValue(own: Totals, fallback: number | null): number | 
 /**
  * The most the client can pay for one order.
  * 'break-even' is where an order stops making money; 'target' is the goal agreed with the client.
- * Without a margin the target is the only limit we know, so it stands in for break-even.
+ * A search over the target may still earn, so without a margin a block needs twice the target.
  */
 export function allowedCostPerOrder(
   settings: ClientSettings,
@@ -39,11 +39,36 @@ export function allowedCostPerOrder(
 ): number | null {
   const { goal, margin } = settings;
   // An amount in dollars says nothing about an account that pays in yen.
-  if (goal.kind === 'cpa') return goal.currency === currency ? goal.targetMicros : null;
-  if (orderValue === null) return null;
-  const target = goal.kind === 'acos' ? goal.target : 1 / goal.target;
-  if (limit === 'break-even' && margin !== null) return orderValue * Math.max(margin, target);
-  return orderValue * target;
+  if (goal.kind === 'cpa' && goal.currency !== currency) return null;
+  const target =
+    goal.kind === 'cpa'
+      ? goal.targetMicros
+      : orderValue === null
+        ? null
+        : orderValue * (goal.kind === 'acos' ? goal.target : 1 / goal.target);
+  if (target === null || limit === 'target') return target;
+  if (limit === 'twice-target' || margin === null || orderValue === null) return target * 2;
+  return Math.max(orderValue * margin, target);
+}
+
+/** The settings that hold for these campaigns. When they have different targets, the most generous one counts. */
+export function settingsFor(settings: ClientSettings, campaigns: Iterable<string>): ClientSettings {
+  if (settings.campaignTargets.length === 0) return settings;
+  const { goal } = settings;
+  const usual = goal.kind === 'cpa' ? goal.targetMicros : goal.target;
+  const targets = [...campaigns].map((name) => {
+    const low = name.toLowerCase();
+    return (
+      settings.campaignTargets.find((t) => low.includes(t.contains.toLowerCase()))?.target ?? usual
+    );
+  });
+  if (targets.length === 0) return settings;
+  const target = goal.kind === 'roas' ? Math.min(...targets) : Math.max(...targets);
+  if (target === usual) return settings;
+  return {
+    ...settings,
+    goal: goal.kind === 'cpa' ? { ...goal, targetMicros: target } : { ...goal, target },
+  };
 }
 
 export interface Judgement {
@@ -86,7 +111,10 @@ export function judge(input: JudgeInput): Judgement | null {
       expectedOrders: expectation.rate * settledClicks,
       neededRate: needed,
       orderValueMicros: orderValue === null ? null : Math.round(orderValue),
-      limit: limit === 'break-even' && settings.margin === null ? 'target' : limit,
+      limit:
+        limit === 'break-even' && (settings.margin === null || orderValue === null)
+          ? 'twice-target'
+          : limit,
       allowedCostPerOrderMicros: Math.round(allowed),
       confidence: claim === 'loses' ? below : 1 - below,
       rateLow: beliefQuantile(belief, 0.05),

@@ -8,4 +8,4 @@
 
 **What it costs.** It is harder to explain than a click limit, so every suggestion shows its range, the rate it needs and the usual rate. It finds less waste than a click limit.
 
-**What it gives.** On 520 sample accounts, 3.4% of its blocks were mistakes, against 29.3% for "10 clicks and no order".
+**What it gives.** On 520 sample accounts, 2.6% of its blocks were mistakes, against 31.9% for "10 clicks and no order".
