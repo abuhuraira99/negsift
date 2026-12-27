@@ -6,6 +6,8 @@
 
 Negsift reads search term reports from Amazon Ads, Walmart Connect, Google Ads and Microsoft Advertising. It ranks what to block, promote or rebid, shows how sure it is, and writes the files you upload and the report your client reads.
 
+**[Open the sample workspace](https://negsift.pages.dev/app/)**. It runs in your browser with invented data, without an account.
+
 ![The review queue: a suggestion to block a search, with its weekly cost, the reason and the evidence](docs/images/demo.webp)
 
 ## The problem
@@ -46,7 +48,7 @@ It never connects to an ad account. A person approves each change and uploads th
 
 A full [client report as PDF](docs/images/sample-report.pdf) is in the docs. All pictures show invented sample data.
 
-## Try it
+## Run it yourself
 
 You need [Node](https://nodejs.org) 22.18 or newer. There is nothing else to install.
 
@@ -127,7 +129,7 @@ scripts            accuracy, speed and picture scripts
 ## Tests
 
 ```sh
-npm run check          # lint, types, 200 unit, property, golden-file and API tests
+npm run check          # lint, types, over 200 unit, property, golden-file and API tests
 npm run test:browser   # the whole weekly routine and accessibility, in Chromium
 npm run accuracy       # scores the engine again
 ```
