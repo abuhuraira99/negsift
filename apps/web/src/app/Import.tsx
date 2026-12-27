@@ -741,14 +741,14 @@ function Imports({ client }: { client: Client }): ReactNode {
                 <tbody>
                   {rows.slice(0, all ? undefined : 12).map((r) => (
                     <tr key={r.id}>
-                      <th scope="row" style={{ overflowWrap: 'anywhere' }}>
+                      <th scope="row" style={{ overflowWrap: 'anywhere', minWidth: '9.5rem' }}>
                         {r.fileName}
                         <div className="soft" style={{ fontWeight: 450 }}>
                           {when(r.at)}
                         </div>
                       </th>
                       <td className="hide-small">{r.account}</td>
-                      <td style={{ whiteSpace: 'nowrap' }}>
+                      <td>
                         {r.kind === 'setup'
                           ? 'Account setup'
                           : `${formatDay(r.from ?? '', false)} to ${formatDay(r.to ?? '', false)}`}

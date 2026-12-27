@@ -1,8 +1,8 @@
 # Negsift
 
 [![CI](https://github.com/abuhuraira99/negsift/actions/workflows/ci.yml/badge.svg)](https://github.com/abuhuraira99/negsift/actions/workflows/ci.yml)
-[![Licence: AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-17130a)](LICENSE)
-[![Node 22.18+](https://img.shields.io/badge/node-22.18%2B-17130a)](package.json)
+[![Licence: AGPL-3.0](docs/images/badge-licence.svg)](LICENSE)
+[![Node 22.18+](docs/images/badge-node.svg)](package.json)
 
 Negsift reads search term reports from Amazon Ads, Walmart Connect, Google Ads and Microsoft Advertising. It ranks what to block, promote or rebid, shows how sure it is, and writes the files you upload and the report your client reads.
 

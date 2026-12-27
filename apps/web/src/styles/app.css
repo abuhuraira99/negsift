@@ -1091,6 +1091,7 @@
   min-width: 0;
   height: 100%;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
   row-gap: 4px;
   align-items: end;
@@ -1258,8 +1259,19 @@
   display: none;
 }
 @media (max-width: 620px) {
+  /* Ten labels don't fit across a phone. The last amount and every second week do. */
+  .report-chart .weeks > div:nth-last-child(2) > span {
+    visibility: hidden;
+  }
+  .report-chart .weeks > div > span,
+  .report-chart .weeks small {
+    justify-self: end;
+  }
   .report-changes thead {
     display: none;
+  }
+  .report-changes td:first-child {
+    width: auto;
   }
   .report-changes tr {
     display: grid;
