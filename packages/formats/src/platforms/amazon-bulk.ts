@@ -5,6 +5,7 @@ import type {
   ExportFile,
   ExportInput,
   ExportResult,
+  UndoInput,
   Exporter,
   UploadRow,
   Withheld,
@@ -366,6 +367,7 @@ export const amazonExporter: Exporter = {
           where: adGroup === '' ? campaign : `${campaign} / ${adGroup}`,
           from: null,
           to: null,
+          created: { kind: 'negative', campaign, adGroup, text, match },
         });
         return true;
       };
@@ -427,6 +429,13 @@ export const amazonExporter: Exporter = {
           where: `${action.campaign} / ${action.adGroup}`,
           from: null,
           to: action.bidMicros,
+          created: {
+            kind: 'keyword',
+            campaign: action.campaign,
+            adGroup: action.adGroup,
+            text: action.text,
+            match: 'exact',
+          },
         });
         if (action.blockSource) {
           for (const s of action.sources) {
@@ -540,7 +549,7 @@ function file(sheets: ReadonlyMap<string, Cells[]>, name: string): ExportFile[] 
 }
 
 /** Builds rows that archive what an earlier export created, once a fresh bulk file shows the new IDs. */
-export function undoAmazonCreates(input: ExportInput): ExportResult {
+export function undoAmazonCreates(input: UndoInput): ExportResult {
   const sheets = new Map<string, Cells[]>();
   const rows: UploadRow[] = [];
   const withheld: Withheld[] = [];
@@ -582,33 +591,20 @@ export function undoAmazonCreates(input: ExportInput): ExportResult {
       to: null,
     });
   };
-  for (const { id, action } of input.changes) {
-    if (!input.structure) {
-      withheld.push({ id, reason: NEEDS_FILE });
-    } else if (action.type === 'negative') {
-      for (const p of action.places) {
-        archive(
-          id,
-          input.structure.negative(p.campaign, p.adGroup, action.text, action.match),
-          `negative "${action.text}"`,
-        );
-      }
-    } else if (action.type === 'keyword') {
+  for (const c of input.created) {
+    if (!input.structure) withheld.push({ id: c.id, reason: NEEDS_FILE });
+    else if (c.kind === 'negative')
       archive(
-        id,
-        input.structure.target(action.campaign, action.adGroup, action.text, 'exact'),
-        `keyword "${action.text}"`,
+        c.id,
+        input.structure.negative(c.campaign, c.adGroup, c.text, c.match),
+        `negative "${c.text}"`,
       );
-      if (action.blockSource) {
-        for (const s of action.sources) {
-          archive(
-            id,
-            input.structure.negative(s.campaign, s.adGroup, action.text, 'exact'),
-            `negative "${action.text}"`,
-          );
-        }
-      }
-    }
+    else
+      archive(
+        c.id,
+        input.structure.target(c.campaign, c.adGroup, c.text, 'exact'),
+        `keyword "${c.text}"`,
+      );
   }
   return {
     files: file(sheets, `${input.baseName}.xlsx`),

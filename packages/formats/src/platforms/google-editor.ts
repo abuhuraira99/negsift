@@ -201,6 +201,12 @@ export const googleExporter: Exporter = {
             },
           ];
     const notes = ['Google Ads Editor shows every change before you post it.'];
+    // 'Added' keywords can only be told apart from existing ones with the account's own list.
+    if (!structure && rows.some((r) => r.what.startsWith('Add '))) {
+      notes.push(
+        'No keyword list was imported for this account. If a keyword here already exists, the file changes its bid, and the undo file would remove it. Import the list first to be safe.',
+      );
+    }
     if (rows.some((r) => r.what.startsWith('Change bid'))) {
       notes.push(
         'Bids only matter in campaigns on Manual CPC. Google sets them itself under automated bidding.',

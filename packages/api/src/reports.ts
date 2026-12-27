@@ -2,6 +2,7 @@ import { addDays, emptyTotals, formatDay, spanDays } from '@negsift/engine';
 import type { AccountSummary, Goal, Platform, Totals, WatchItem } from '@negsift/engine';
 import { getAccounts, getSettings } from './analysis.ts';
 import type { Scope, Sql } from './db.ts';
+import { STATUS } from './decisions.ts';
 import { ApiError, notFound } from './errors.ts';
 import { record } from './log.ts';
 import { getResults } from './results.ts';
@@ -21,6 +22,8 @@ export interface ReportData {
     readonly label: string;
     readonly currency: string;
     readonly now: Totals;
+    /** Spend in rows that cover several days and cross an edge of the period. Not in the numbers above. */
+    readonly cutMicros?: number;
     /** The same number of days just before. Null when those days were not imported. */
     readonly before: Totals | null;
     readonly weeks: readonly {
@@ -72,8 +75,14 @@ export async function buildReport(
   }>(
     `select account_id, day >= $3 as now, sum(impressions)::bigint as impressions, sum(clicks)::bigint as clicks, sum(cost_micros)::bigint as cost,
        sum(orders_milli)::bigint as orders, sum(sales_micros)::bigint as sales
-     from facts where client_id = $1 and hidden_by is null and day >= $2 and day + days - 1 <= $4 group by 1, 2`,
+     from facts where client_id = $1 and hidden_by is null and ((day >= $3 and day + days - 1 <= $4) or (day >= $2 and day + days - 1 < $3)) group by 1, 2`,
     [clientId, beforeFrom, from, to],
+  );
+  // A weekly row that starts before the period or ends after it can't be split, so it is left out and said so.
+  const cut = await tx.query<{ account_id: string; cost: number }>(
+    `select account_id, sum(cost_micros)::bigint as cost from facts
+     where client_id = $1 and hidden_by is null and day <= $3 and day + days - 1 >= $2 and not (day >= $2 and day + days - 1 <= $3) group by 1`,
+    [clientId, from, to],
   );
   const covered = await tx.query<{ account_id: string; first: string }>(
     `select account_id, min(range_from)::text as first from imports where client_id = $1 and kind = 'report' and status = 'ready' group by 1`,
@@ -95,7 +104,7 @@ export async function buildReport(
     [clientId],
   );
   const [pending] = await tx.query<{ n: number }>(
-    `select count(*)::int as n from suggestions where client_id = $1 and status in ('open', 'recommended', 'approved', 'exported')`,
+    `select count(*)::int as n from suggestions where client_id = $1 and ${STATUS} in ('open', 'recommended', 'approved', 'exported')`,
     [clientId],
   );
   const totals = (id: string, now: boolean): Totals | null => {
@@ -127,6 +136,7 @@ export async function buildReport(
         label: a.label,
         currency: a.currency,
         now: totals(a.id, true) ?? emptyTotals(),
+        cutMicros: cut.find((x) => x.account_id === a.id)?.cost ?? 0,
         before: first && first <= beforeFrom ? totals(a.id, false) : null,
         weeks: weeks
           .filter((w) => w.account_id === a.id)

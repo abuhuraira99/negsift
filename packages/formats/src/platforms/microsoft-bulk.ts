@@ -1,6 +1,13 @@
 import { money, toDecimal } from '@negsift/engine';
 import { writeCsv } from '../csv.ts';
-import type { ExportInput, ExportResult, Exporter, UploadRow, Withheld } from '../export.ts';
+import type {
+  ExportInput,
+  ExportResult,
+  UndoInput,
+  Exporter,
+  UploadRow,
+  Withheld,
+} from '../export.ts';
 import { formulaProblem } from '../safe.ts';
 
 /** Microsoft Advertising bulk file, schema 6.0. Rules and sources are in docs/formats/microsoft.md, section B. */
@@ -104,6 +111,7 @@ export const microsoftExporter: Exporter = {
           where: adGroup === '' ? campaign : `${campaign} / ${adGroup}`,
           from: null,
           to: null,
+          created: { kind: 'negative', campaign, adGroup, text, match },
         });
       };
       const bidProblem = (micros: number): string | null => {
@@ -158,6 +166,13 @@ export const microsoftExporter: Exporter = {
           where: `${action.campaign} / ${action.adGroup}`,
           from: null,
           to: action.bidMicros,
+          created: {
+            kind: 'keyword',
+            campaign: action.campaign,
+            adGroup: action.adGroup,
+            text: action.text,
+            match: 'exact',
+          },
         });
         if (action.blockSource) {
           for (const s of action.sources) {
@@ -250,7 +265,7 @@ function bulkFile(lines: readonly Line[], name: string, accountId: string): Expo
 }
 
 /** Deletes what an earlier export created, once a fresh bulk download shows the new IDs. */
-export function undoMicrosoftCreates(input: ExportInput): ExportResult {
+export function undoMicrosoftCreates(input: UndoInput): ExportResult {
   const lines: Line[] = [];
   const rows: UploadRow[] = [];
   const withheld: Withheld[] = [];
@@ -294,17 +309,7 @@ export function undoMicrosoftCreates(input: ExportInput): ExportResult {
       to: null,
     });
   };
-  for (const { id, action } of input.changes) {
-    if (action.type === 'negative')
-      for (const p of action.places)
-        remove(id, p.campaign, p.adGroup, action.text, 'negative', action.match);
-    if (action.type === 'keyword') {
-      remove(id, action.campaign, action.adGroup, action.text, 'keyword', 'exact');
-      if (action.blockSource)
-        for (const s of action.sources)
-          remove(id, s.campaign, s.adGroup, action.text, 'negative', 'exact');
-    }
-  }
+  for (const c of input.created) remove(c.id, c.campaign, c.adGroup, c.text, c.kind, c.match);
   const accountId = structure?.entities.find((e) => e.source !== '')?.source ?? '';
   return {
     files: bulkFile(lines, `${input.baseName}.csv`, accountId),

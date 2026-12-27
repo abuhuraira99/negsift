@@ -1,6 +1,6 @@
 import { addDays, compareChanges } from '@negsift/engine';
 import type { Action, AppliedChange, Comparison, Fact, Platform } from '@negsift/engine';
-import { eachFact, getAccounts, getStructures } from './analysis.ts';
+import { eachFact, getAccounts, getStructures, UNDONE } from './analysis.ts';
 import type { Sql } from './db.ts';
 
 export interface Result extends Comparison {
@@ -29,7 +29,7 @@ export async function getResults(tx: Sql, clientId: string): Promise<Result[]> {
   }>(
     `select s.id, e.account_id, i.action, e.uploaded_on::text as on, s.subject, s.kind,
        coalesce((select ev.detail->>'reason' from events ev where ev.suggestion_id = s.id and ev.type = 'approve' and ev.at <= e.created_at order by ev.id desc limit 1), s.data->>'reason') as reason,
-       exists (select 1 from exports u where u.undoes = e.id and u.uploaded_on is not null) as undone
+       ${UNDONE} as undone
      from export_items i join exports e on e.id = i.export_id join suggestions s on s.id = i.suggestion_id
      where i.client_id = $1 and e.kind = 'changes' and e.uploaded_on is not null
      order by e.uploaded_on desc, s.weekly_micros desc`,

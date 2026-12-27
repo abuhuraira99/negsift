@@ -2,8 +2,9 @@ import { formatDay } from '@negsift/engine';
 import type { Action } from '@negsift/engine';
 import { EXPORTERS, UNDO_CREATES } from '@negsift/formats';
 import type { ExportFile, ExportResult } from '@negsift/formats';
-import { getAccounts, getSettings, getStructures } from './analysis.ts';
+import { load, UNDONE } from './analysis.ts';
 import type { Scope, Sql } from './db.ts';
+import { guardedBy } from './decisions.ts';
 import { ApiError, notFound } from './errors.ts';
 import { getAccount } from './imports.ts';
 import { record } from './log.ts';
@@ -54,19 +55,32 @@ async function buildFor(
   today: string,
 ): Promise<{ result: ExportResult; approved: Approved[]; label: string }> {
   const account = await getAccount(tx, clientId, accountId);
-  const { name } = await getSettings(tx, clientId);
-  const structure =
-    (await getStructures(tx, clientId, await getAccounts(tx, clientId))).get(accountId) ?? null;
+  const { settings, name, current } = await load(tx, clientId);
   const approved = await tx.query<Approved>(
-    `select id, coalesce(edited, data->'action') as action from suggestions where client_id = $1 and account_id = $2 and status = 'approved' order by weekly_micros desc, key`,
+    `select id, coalesce(edited, data->'action') as action from suggestions where client_id = $1 and account_id = $2 and status = 'approved'
+     order by weekly_micros desc, key`,
     [clientId, accountId],
   );
-  const result = EXPORTERS[account.platform].build({
-    changes: approved,
+  // A search can be protected after it was approved.
+  const guarded = approved.flatMap((a) => {
+    const entry = guardedBy(a.action, settings);
+    return entry
+      ? [
+          {
+            id: a.id,
+            reason: `It would block "${entry}", which has been protected since. Reject it, or take the protection off.`,
+          },
+        ]
+      : [];
+  });
+  const stopped = new Set(guarded.map((g) => g.id));
+  const built = EXPORTERS[account.platform].build({
+    changes: approved.filter((a) => !stopped.has(a.id)),
     currency: account.currency,
-    structure,
+    structure: current.get(accountId) ?? null,
     baseName: `${slug(name)}-${slug(account.label)}-${today}`,
   });
+  const result = { ...built, withheld: [...guarded, ...built.withheld] };
   return { result, approved, label: account.label };
 }
 
@@ -89,7 +103,6 @@ export async function createExport(
   accountId: string,
   today: string,
 ): Promise<{ id: string }> {
-  await tx.query('select pg_advisory_xact_lock(hashtext($1))', [`export:${accountId}`]);
   const { result, approved, label } = await buildFor(tx, clientId, accountId, today);
   // A change counts as exported if any part of it made it into a file or a list.
   const included = new Set([
@@ -152,7 +165,7 @@ interface ExportRow {
 
 export async function getExport(tx: Sql, clientId: string, id: string): Promise<ExportRow> {
   const [row] = await tx.query<ExportRow>(
-    'select id, account_id, kind, undoes, uploaded_on::text, result from exports where client_id = $1 and id = $2 for update',
+    'select id, account_id, kind, undoes, uploaded_on::text, result from exports where client_id = $1 and id = $2',
     [clientId, id],
   );
   if (!row) throw notFound('The export');
@@ -163,7 +176,7 @@ export const listExports = (tx: Sql, clientId: string): Promise<Record<string, u
   tx.query(
     `select e.id, e.kind, e.undoes, e.account_id as "accountId", a.label as account, a.platform, a.currency, e.created_at as at, e.created_by_name as by, e.uploaded_on::text as "uploadedOn",
        (select count(*)::int from export_items i where i.export_id = e.id) as changes,
-       (select u.id from exports u where u.undoes = e.id order by u.created_at desc limit 1) as "undoneBy",
+       (select count(*)::int from export_items i where i.export_id = e.id and not ${UNDONE}) as "notUndone",
        e.result - 'files' - 'undo' as summary,
        (select coalesce(jsonb_agg(f->>'name'), '[]') from jsonb_array_elements(e.result->'files') f) as files,
        (select coalesce(jsonb_agg(f->>'name'), '[]') from jsonb_array_elements(e.result->'undo') f) as "undoFiles"
@@ -186,11 +199,10 @@ export async function markUploaded(
       'uploaded',
       `This file is already marked as uploaded on ${formatDay(row.uploaded_on)}.`,
     );
-  await tx.query('update exports set uploaded_on = $3 where client_id = $1 and id = $2', [
-    clientId,
-    id,
-    on,
-  ]);
+  await tx.query(
+    'update exports set uploaded_on = $3, marked_at = $4 where client_id = $1 and id = $2',
+    [clientId, id, on, scope.at ?? new Date().toISOString()],
+  );
   if (row.kind === 'changes') {
     await tx.query(
       `update suggestions set status = 'uploaded', updated_at = now() where client_id = $1 and id in (select suggestion_id from export_items where export_id = $2)`,
@@ -200,7 +212,7 @@ export async function markUploaded(
     await tx.query(
       `update suggestions set status = 'rejected', note = 'Uploaded, then undone.', decided_cost_micros = cost_micros, updated_at = now()
        where client_id = $1 and id in (select suggestion_id from export_items where export_id = $2)`,
-      [clientId, row.undoes],
+      [clientId, id],
     );
   }
   await record(tx, scope, [
@@ -250,39 +262,64 @@ export async function createUndo(
   if (row.kind !== 'changes' || !row.uploaded_on)
     throw new ApiError(409, 'not_uploaded', 'Only an uploaded file can be undone.');
   const account = await getAccount(tx, clientId, row.account_id);
-  const { name } = await getSettings(tx, clientId);
-  const structure =
-    (await getStructures(tx, clientId, await getAccounts(tx, clientId))).get(row.account_id) ??
-    null;
-  const items = await tx.query<Approved>(
-    'select suggestion_id as id, action from export_items where client_id = $1 and export_id = $2',
+  const { name, structures } = await load(tx, clientId);
+  const items = await tx.query<Approved & { undone: boolean }>(
+    `select i.suggestion_id as id, i.action, ${UNDONE} as undone from export_items i join exports e on e.id = i.export_id where i.client_id = $1 and i.export_id = $2`,
     [clientId, id],
   );
+  const open = items.filter((i) => !i.undone);
+  const mine = new Set(open.map((i) => i.id));
   const baseName = `${slug(name)}-${slug(account.label)}-${today}-undo`;
+  // Only what this file really added is taken back. A negative that was there before is left alone.
+  const added = row.result.rows.flatMap((r) =>
+    r.created && mine.has(r.id) ? [{ ...r.created, id: r.id }] : [],
+  );
   const created = UNDO_CREATES[account.platform]?.({
-    changes: items.filter((i) => i.action.type !== 'bid'),
+    created: added,
     currency: account.currency,
-    structure,
+    structure: structures.get(row.account_id) ?? null,
     baseName: `${baseName}-created`,
   });
-  const bids = row.result.undo;
+  const waiting = new Set(created?.withheld.map((w) => w.id));
+  const isBid = (i: Approved): boolean => i.action.type === 'bid';
+  const clearsBids = account.platform === 'google' || account.platform === 'microsoft';
+  const covered = open.filter((i) => {
+    if (isBid(i))
+      return (
+        row.result.undo.length > 0 &&
+        (clearsBids || row.result.rows.some((r) => r.id === i.id && r.from !== null))
+      );
+    return !waiting.has(i.id);
+  });
+  const byHand = open.filter((i) => isBid(i) && !covered.includes(i));
+  const usesOldFile = covered.some((i) => isBid(i) || account.platform === 'google');
   const result: StoredResult = {
-    files: [...bids, ...(created?.files.map(store) ?? [])],
+    files: [...(usesOldFile ? row.result.undo : []), ...(created?.files.map(store) ?? [])],
     undo: [],
-    manual: row.result.manual.map((m) => ({
-      ...m,
-      title: `Remove: ${m.title}`,
-      how: m.how.replace('paste these lines', 'remove these lines'),
-    })),
+    manual: row.result.manual
+      .filter((m) => m.ids.some((x) => covered.some((i) => i.id === x)))
+      .map((m) => ({
+        ...m,
+        title: `Remove: ${m.title}`,
+        how: m.how.replace('paste these lines', 'remove these lines'),
+      })),
     rows: created?.rows ?? [],
-    withheld: created?.withheld ?? [],
+    withheld: [
+      ...(created?.withheld ?? []),
+      ...byHand.map((i) => ({
+        id: i.id,
+        reason: `"${i.action.type === 'bid' ? i.action.target : ''}" had no bid of its own before. Set it back by hand.`,
+      })),
+    ],
     notes: created?.notes ?? [],
   };
-  if (result.files.length === 0 && result.manual.length === 0) {
+  if (covered.length === 0) {
     throw new ApiError(
       422,
       'nothing_to_undo',
-      `Download a new bulk file from ${account.label} and import it first. The IDs needed to undo this only exist there.`,
+      open.length === 0
+        ? 'Everything in this file was already undone.'
+        : `Download a new bulk file from ${account.label} and import it first. The IDs needed to undo this only exist there.`,
       { withheld: result.withheld },
     );
   }
@@ -299,6 +336,16 @@ export async function createUndo(
     ],
   );
   if (!saved) throw new Error('undo not created');
+  await tx.query(
+    `insert into export_items (agency_id, client_id, export_id, suggestion_id, action)
+     select $1, $2, $3, r.id, r.action from jsonb_to_recordset($4::jsonb) as r(id uuid, action jsonb)`,
+    [
+      scope.agencyId,
+      clientId,
+      saved.id,
+      JSON.stringify(covered.map(({ id, action }) => ({ id, action }))),
+    ],
+  );
   await record(tx, scope, [
     {
       clientId,

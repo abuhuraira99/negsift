@@ -148,7 +148,12 @@ async function read(file: File, choice: ReadChoice): Promise<void> {
   for (;;) {
     const step = await reader.next();
     if (step.done) {
-      if (rows.length > 0 || rejects.length > 0) await flush();
+      while (rows.length > 0 || rejects.length > 0) {
+        const kept = rejects;
+        rejects = kept.splice(0, 5000);
+        await flush();
+        rejects = kept;
+      }
       post({ type: 'done', summary: step.value });
       return;
     }

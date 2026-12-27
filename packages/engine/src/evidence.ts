@@ -35,9 +35,11 @@ export function allowedCostPerOrder(
   settings: ClientSettings,
   orderValue: number | null,
   limit: Evidence['limit'],
+  currency: string,
 ): number | null {
   const { goal, margin } = settings;
-  if (goal.kind === 'cpa') return goal.targetMicros;
+  // An amount in dollars says nothing about an account that pays in yen.
+  if (goal.kind === 'cpa') return goal.currency === currency ? goal.targetMicros : null;
   if (orderValue === null) return null;
   const target = goal.kind === 'acos' ? goal.target : 1 / goal.target;
   if (limit === 'break-even' && margin !== null) return orderValue * Math.max(margin, target);
@@ -57,6 +59,7 @@ export interface JudgeInput {
   readonly expectation: Expectation;
   readonly settings: ClientSettings;
   readonly limit: Evidence['limit'];
+  readonly currency: string;
   /** 'loses': cost per order is above the limit. 'earns': it is below. */
   readonly claim: 'loses' | 'earns';
 }
@@ -65,7 +68,7 @@ export interface JudgeInput {
 export function judge(input: JudgeInput): Judgement | null {
   const { totals, settledClicks, expectation, settings, limit, claim } = input;
   const orderValue = blendOrderValue(totals, expectation.orderValue);
-  const allowed = allowedCostPerOrder(settings, orderValue, limit);
+  const allowed = allowedCostPerOrder(settings, orderValue, limit, input.currency);
   if (allowed === null || allowed <= 0 || totals.clicks === 0) return null;
 
   const needed = clickCost(totals) / allowed;

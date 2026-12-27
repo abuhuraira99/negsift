@@ -431,7 +431,12 @@ export async function* readReport(
     const term = cell(cells, 'term');
     const campaign = cell(cells, 'campaign');
     const first = clean(cells.find((c) => c.trim() !== '') ?? '');
-    if (format.isSummary?.(cells) || TOTAL_WORDS.test(first) || TOTAL_WORDS.test(term)) {
+    // A campaign may well be called "Total - Tea", so a line only counts as a total when it names no campaign or search.
+    const nameless = isEmptyCell(term) || isEmptyCell(campaign);
+    if (
+      nameless &&
+      (format.isSummary?.(cells) || TOTAL_WORDS.test(first) || TOTAL_WORDS.test(term))
+    ) {
       const total = parseScaled(cell(cells, 'cost'), decimalMark, 6);
       // An account total also covers campaigns with no search terms, so it is not what the lines add up to.
       if (total !== null && !isEmptyCell(cell(cells, 'cost')) && !/account/i.test(first)) {
@@ -484,8 +489,12 @@ export async function* readReport(
       const parsed = parseDay(raw, dateOrder);
       if (!parsed)
         return raw === '' ? 'There is no week.' : `The week can't be read: "${raw.slice(0, 40)}".`;
-      day = parsed;
-      days = 7;
+      // The first and last week of a report are often cut short by its date range.
+      const sunday = addDays(parsed, 6);
+      day = range && parsed < range.from ? range.from : parsed;
+      const end = range && sunday > range.to ? range.to : sunday;
+      if (end < day) return 'This week is outside the period of the report.';
+      days = spanDays(day, end);
     } else if (mapping.startDay !== undefined) {
       const raw = cell(cells, 'startDay');
       const start = parseDay(raw, dateOrder);

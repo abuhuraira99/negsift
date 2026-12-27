@@ -22,6 +22,25 @@ export interface UploadRow {
   readonly where: string;
   readonly from: number | null;
   readonly to: number | null;
+  /** Set when this line makes something new, so an undo removes exactly that and nothing that was there before. */
+  readonly created?: Created;
+}
+
+/** Something an upload file adds to an account. */
+export interface Created {
+  readonly kind: 'negative' | 'keyword';
+  readonly campaign: string;
+  /** Empty for a campaign-level negative. */
+  readonly adGroup: string;
+  readonly text: string;
+  readonly match: 'exact' | 'phrase';
+}
+
+export interface UndoInput {
+  readonly created: readonly (Created & { readonly id: string })[];
+  readonly currency: string;
+  readonly structure: AccountStructure | null;
+  readonly baseName: string;
 }
 
 /** An approved change that can't go in the file, and what to do about it. */

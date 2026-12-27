@@ -11,7 +11,7 @@ export interface LogEntry {
 
 interface StoredEvent {
   readonly id: number;
-  readonly at: string;
+  readonly at: string | Date;
   readonly user_name: string;
   readonly type: string;
   readonly suggestion_id: string | null;
@@ -36,10 +36,17 @@ function canonical(value: unknown): string {
 
 const hashOf = (
   previous: string,
-  e: { type: string; suggestion: string | null; user: string; summary: string; detail: unknown },
+  e: {
+    at: string;
+    type: string;
+    suggestion: string | null;
+    user: string;
+    summary: string;
+    detail: unknown;
+  },
 ): Promise<string> =>
   sha256(
-    `${previous}\n${e.type}\n${e.suggestion ?? ''}\n${e.user}\n${e.summary}\n${canonical(e.detail)}`,
+    `${previous}\n${e.at}\n${e.type}\n${e.suggestion ?? ''}\n${e.user}\n${e.summary}\n${canonical(e.detail)}`,
   );
 
 /**
@@ -56,10 +63,12 @@ export async function record(tx: Sql, scope: Scope, entries: readonly LogEntry[]
       [clientId],
     );
     let previous = last?.hash ?? 'start';
+    const at = new Date(scope.at ?? Date.now()).toISOString();
     const rows = [];
     for (const e of list) {
       const detail = e.detail ?? {};
       const hash = await hashOf(previous, {
+        at,
         type: e.type,
         suggestion: e.suggestionId ?? null,
         user: scope.userName,
@@ -79,17 +88,10 @@ export async function record(tx: Sql, scope: Scope, entries: readonly LogEntry[]
     }
     await tx.query(
       `insert into events (agency_id, client_id, user_id, user_name, at, type, suggestion_id, summary, detail, previous_hash, hash)
-       select $1, $2, $3, $4, coalesce($6::timestamptz, now()), r.type, r.suggestion_id, r.summary, r.detail, r.previous_hash, r.hash
+       select $1, $2, $3, $4, $6::timestamptz, r.type, r.suggestion_id, r.summary, r.detail, r.previous_hash, r.hash
        from jsonb_to_recordset($5::jsonb) as r(type text, suggestion_id uuid, summary text, detail jsonb, previous_hash text, hash text, n int)
        order by r.n`,
-      [
-        scope.agencyId,
-        clientId,
-        scope.userId,
-        scope.userName,
-        JSON.stringify(rows),
-        scope.at ?? null,
-      ],
+      [scope.agencyId, clientId, scope.userId, scope.userName, JSON.stringify(rows), at],
     );
   }
 }
@@ -113,12 +115,13 @@ export async function checkLog(
   clientId: string,
 ): Promise<{ entries: number; brokenAt: number | null }> {
   const events = await tx.query<StoredEvent>(
-    'select id::int, user_name, type, suggestion_id, summary, detail, previous_hash, hash from events where client_id = $1 order by id',
+    'select id::int, at, user_name, type, suggestion_id, summary, detail, previous_hash, hash from events where client_id = $1 order by id',
     [clientId],
   );
   let previous = 'start';
   for (const e of events) {
     const expected = await hashOf(previous, {
+      at: new Date(e.at).toISOString(),
       type: e.type,
       suggestion: e.suggestion_id,
       user: e.user_name,

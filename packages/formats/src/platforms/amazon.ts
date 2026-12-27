@@ -1,4 +1,5 @@
 import type { MatchType } from '@negsift/engine';
+import { ANY_PRODUCT } from '../spec.ts';
 import type { FormatSpec } from '../spec.ts';
 
 /** Column names and values are documented, with sources, in docs/formats/amazon.md. */
@@ -71,7 +72,7 @@ export const AMAZON_FORMATS: readonly FormatSpec[] = [
     ...shared,
     id: 'amazon-unified',
     name: 'Unified reporting export',
-    adProduct: 'Sponsored ads',
+    adProduct: ANY_PRODUCT,
     columns: {
       day: ['Date'],
       period: ['Date range'],

@@ -92,6 +92,8 @@ export function useQueue(clientId: string): Queue {
               decision,
             });
         }
+        if (rows.some((r) => r.kind === 'block_phrase'))
+          await queries.invalidateQueries({ queryKey: ['queue', clientId] });
       },
       () => {},
     );
@@ -108,9 +110,16 @@ export function useQueue(clientId: string): Queue {
       history.current.push({ ids, was });
       if (history.current.length > 50) history.current.shift();
       const status = NEXT[decision.type];
+      // The server refuses if one of these changed since it was shown.
+      const versions = Object.fromEntries(rows.map((r) => [r.id, r.version]));
       apply(ids, (r) => (status === 'rejected' || status === 'snoozed' ? null : { ...r, status }));
       send(
-        () => api.post(`/clients/${clientId}/decide`, { ids, decision }),
+        async () => {
+          await api.post(`/clients/${clientId}/decide`, { ids, decision, versions });
+          // Rejecting a word block brings back the single searches it covered.
+          if (rows.some((r) => r.kind === 'block_phrase'))
+            await queries.invalidateQueries({ queryKey: ['queue', clientId] });
+        },
         () => history.current.pop(),
       );
       toast(

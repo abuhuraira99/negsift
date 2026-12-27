@@ -1,4 +1,5 @@
 import { minorDigits } from '@negsift/engine';
+import { ANY_PRODUCT } from '@negsift/formats';
 import type { MatchType, Platform } from '@negsift/engine';
 import { LINES } from './catalog.ts';
 import type { AccountSpec, ClientSpec, ProductLine } from './catalog.ts';
@@ -79,8 +80,8 @@ const SIZE = /^(?:large|small|extra large|mini|long|slim|pocket|heavy duty|\d.*)
 const PRODUCT_NAMES: Record<Platform, string> = {
   amazon: 'Sponsored Products',
   walmart: 'Sponsored Products',
-  google: 'Search',
-  microsoft: 'Search',
+  google: ANY_PRODUCT,
+  microsoft: ANY_PRODUCT,
 };
 
 export function buildWorld(client: ClientSpec, account: AccountSpec, seed: number | string): World {

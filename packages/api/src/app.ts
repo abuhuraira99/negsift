@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { eachFact, evidenceStart, getRules, load, runAnalysis } from './analysis.ts';
 import { asAgency } from './db.ts';
 import type { Db, Role, Scope, Sql } from './db.ts';
-import { decide, edit, getQueue, sourceRows } from './decisions.ts';
+import { decide, edit, getQueue, sourceRows, STATUS } from './decisions.ts';
 import type { Status } from './decisions.ts';
 import { ApiError, notFound } from './errors.ts';
 import {
@@ -46,6 +46,8 @@ import type { Right } from './security.ts';
 import * as check from './validate.ts';
 
 const SESSION_DAYS = 14;
+/** Room for the sample itself and a large file or two. */
+const SAMPLE_ROWS = 400_000;
 
 /** How the session travels. Cookies on a server; a plain header when the API runs inside the visitor's browser. */
 export interface SessionTransport {
@@ -180,6 +182,29 @@ export function createApp(options: AppOptions): Hono<Env> {
     options.session.write(c, token, SESSION_DAYS * 86_400);
   }
 
+  /** Adds a person. Someone who was removed from their agency has nothing left to sign in to, so they start again. */
+  async function addUser(
+    tx: Sql,
+    email: string,
+    name: string,
+    hash: string,
+  ): Promise<{ id: string }> {
+    const [user] = await tx.query<{ id: string }>(
+      `insert into users as u (email, name, password_hash) values ($1, $2, $3)
+       on conflict (email) do update set name = excluded.name, password_hash = excluded.password_hash
+         where not exists (select 1 from memberships m where m.user_id = u.id)
+       returning id`,
+      [email, name, hash],
+    );
+    if (!user)
+      throw new ApiError(
+        409,
+        'email_taken',
+        'That email address already has an account. Sign in instead.',
+      );
+    return user;
+  }
+
   async function whoIs(c: Context): Promise<Person | null> {
     const token = options.session.read(c);
     if (!token) return null;
@@ -232,22 +257,12 @@ export function createApp(options: AppOptions): Hono<Env> {
       const input = await body(c, check.signup);
       const hash = await hashPassword(input.password, options.passwordIterations);
       const made = await db.transaction(async (tx) => {
-        const [taken] = await tx.query('select 1 from users where email = $1', [input.email]);
-        if (taken)
-          throw new ApiError(
-            409,
-            'email_taken',
-            'That email address already has an account. Sign in instead.',
-          );
-        const [user] = await tx.query<{ id: string }>(
-          'insert into users (email, name, password_hash) values ($1, $2, $3) returning id',
-          [input.email, input.name, hash],
-        );
+        const user = await addUser(tx, input.email, input.name, hash);
         const [agency] = await tx.query<{ id: string }>(
           'insert into agencies (name) values ($1) returning id',
           [input.agency],
         );
-        if (!user || !agency) throw new Error('signup failed');
+        if (!agency) throw new Error('signup failed');
         await tx.query(
           `insert into memberships (agency_id, user_id, role) values ($1, $2, 'owner')`,
           [agency.id, user.id],
@@ -310,14 +325,7 @@ export function createApp(options: AppOptions): Hono<Env> {
             'bad_invite',
             'This invitation has expired or was already used. Ask for a new one.',
           );
-        const [taken] = await tx.query('select 1 from users where email = $1', [i.email]);
-        if (taken)
-          throw new ApiError(409, 'email_taken', 'That email address already has an account.');
-        const [user] = await tx.query<{ id: string }>(
-          'insert into users (email, name, password_hash) values ($1, $2, $3) returning id',
-          [i.email, input.name, hash],
-        );
-        if (!user) throw new Error('join failed');
+        const user = await addUser(tx, i.email, input.name, hash);
         await tx.query(
           'insert into memberships (agency_id, user_id, role, client_ids) values ($1, $2, $3, $4)',
           [i.agency_id, user.id, i.role, i.client_ids],
@@ -359,13 +367,15 @@ export function createApp(options: AppOptions): Hono<Env> {
   });
 
   /** Runs a handler inside the person's own agency, after checking their role. */
-  const as = <T>(
+  const as = async <T>(
     c: Context<Env>,
     right: Right,
     work: (tx: Sql, person: Person) => Promise<T>,
   ): Promise<T> => {
     const person = c.get('person');
     allow(person.role, right);
+    // Read the body first. A slow upload must not hold a database connection open while it arrives.
+    if (c.req.method !== 'GET') await c.req.text();
     return asAgency(db, person, (tx) => work(tx, person));
   };
   const clientOf = async (tx: Sql, c: Context): Promise<string> => {
@@ -373,12 +383,29 @@ export function createApp(options: AppOptions): Hono<Env> {
     if (!id.success) throw notFound('The client');
     const [row] = await tx.query('select 1 from clients where id = $1', [id.data]);
     if (!row) throw notFound('The client');
+    // One change at a time for each client. Two people pressing buttons together then act on what is really there.
+    if (c.req.method !== 'GET')
+      await tx.query('select pg_advisory_xact_lock(hashtext($1))', [`client:${id.data}`]);
     return id.data;
   };
   const idOf = (c: Context, what: string): string => {
     const id = check.id.safeParse(c.req.param('id'));
     if (!id.success) throw notFound(what);
     return id.data;
+  };
+  /** A sample workspace on a public server needs no sign-up, so what it can store is limited. */
+  const roomInSample = async (tx: Sql, p: Person, adding: number): Promise<void> => {
+    if (!p.agency.is_sample || options.limits === false) return;
+    const [now] = await tx.query<{ n: number }>(
+      'select (select count(*) from facts) + (select count(*) from entities) + (select count(*) from import_rejects) as n',
+    );
+    if (Number(now?.n ?? 0) + adding > SAMPLE_ROWS) {
+      throw new ApiError(
+        422,
+        'sample_full',
+        'The sample workspace is full. Make an account to work with files this large.',
+      );
+    }
   };
   const today = (): string => new Date().toISOString().slice(0, 10);
 
@@ -427,10 +454,10 @@ export function createApp(options: AppOptions): Hono<Env> {
               'lastDay', (select max(range_to)::text from imports i where i.account_id = a.id and i.kind = 'report' and i.status = 'ready'),
               'setupAt', (select max(created_at) from imports i where i.account_id = a.id and i.kind = 'setup')) order by a.created_at, a.label), '[]')
             from accounts a where a.client_id = c.id) as accounts,
-           (select coalesce(jsonb_object_agg(status, n), '{}') from (select status, count(*)::int as n from suggestions s where s.client_id = c.id group by status) q) as counts,
+           (select coalesce(jsonb_object_agg(status, n), '{}') from (select ${STATUS} as status, count(*)::int as n from suggestions s where s.client_id = c.id group by 1) q) as counts,
            (select coalesce(jsonb_agg(jsonb_build_object('currency', currency, 'micros', micros)), '[]') from
               (select a.currency, sum(s.weekly_micros)::bigint as micros from suggestions s join accounts a on a.id = s.account_id
-               where s.client_id = c.id and s.status in ('open', 'recommended') and s.kind in ('block', 'block_phrase', 'compete') group by a.currency) w) as waste,
+               where s.client_id = c.id and ${STATUS} in ('open', 'recommended') and s.kind in ('block', 'block_phrase', 'compete') group by a.currency) w) as waste,
            (select jsonb_build_object('accounts', r.result->'accounts', 'drift', r.result->'drift', 'at', r.created_at) from runs r where r.client_id = c.id order by r.seq desc limit 1) as run
          from clients c where archived_at is null order by lower(c.name)`,
       );
@@ -555,6 +582,7 @@ export function createApp(options: AppOptions): Hono<Env> {
   app.post('/api/clients/:client/imports/:id/rows', (c) =>
     as(c, 'import', async (tx, p) => {
       const input = await body(c, check.rows);
+      await roomInSample(tx, p, input.rows.length + input.rejects.length);
       await addRows(tx, p, await clientOf(tx, c), idOf(c, 'The import'), input.rows, input.rejects);
       return c.json({ ok: true });
     }),
@@ -597,7 +625,9 @@ export function createApp(options: AppOptions): Hono<Env> {
   app.post('/api/clients/:client/setup', (c) =>
     as(c, 'import', async (tx, p) => {
       const client = await clientOf(tx, c);
-      const made = await saveSetup(tx, p, client, await body(c, check.setup));
+      const input = await body(c, check.setup);
+      await roomInSample(tx, p, input.entities.length);
+      const made = await saveSetup(tx, p, client, input);
       await runAnalysis(tx, p, client);
       return c.json(made, 201);
     }),
@@ -627,7 +657,14 @@ export function createApp(options: AppOptions): Hono<Env> {
     as(c, 'recommend', async (tx, p) => {
       const input = await body(c, check.decision);
       return c.json({
-        before: await decide(tx, p, await clientOf(tx, c), input.ids, input.decision),
+        before: await decide(
+          tx,
+          p,
+          await clientOf(tx, c),
+          input.ids,
+          input.decision,
+          input.versions,
+        ),
       });
     }),
   );
@@ -871,6 +908,12 @@ export function createApp(options: AppOptions): Hono<Env> {
   app.post('/api/team/invites', async (c) => {
     const p = c.get('person');
     allow(p.role, 'manage');
+    if (p.agency.is_sample)
+      throw new ApiError(
+        403,
+        'sample',
+        'The sample workspace is thrown away after a day, so nobody can be invited to it.',
+      );
     const input = await body(c, check.invite);
     if (input.clientIds.length > 0) {
       const mine = await db.query(

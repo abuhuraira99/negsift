@@ -3,6 +3,7 @@ import { missingBidNote } from '../export.ts';
 import type {
   ExportInput,
   ExportResult,
+  UndoInput,
   Exporter,
   ManualList,
   UploadRow,
@@ -156,6 +157,13 @@ export const walmartExporter: Exporter = {
           where: `${action.campaign} / ${action.adGroup}`,
           from: null,
           to: action.bidMicros,
+          created: {
+            kind: 'keyword',
+            campaign: action.campaign,
+            adGroup: action.adGroup,
+            text: action.text,
+            match: 'exact',
+          },
         });
         if (action.blockSource) {
           for (const s of action.sources) {
@@ -250,22 +258,17 @@ function workbook(lines: readonly Line[], name: string): ExportResult['files'] {
 }
 
 /** Disables keywords an earlier export added, once a fresh bulk file shows their IDs. */
-export function undoWalmartCreates(input: ExportInput): ExportResult {
+export function undoWalmartCreates(input: UndoInput): ExportResult {
   const lines: Line[] = [];
   const rows: UploadRow[] = [];
   const withheld: Withheld[] = [];
-  for (const { id, action } of input.changes) {
-    if (action.type === 'negative') {
-      withheld.push({
-        id,
-        reason: 'Remove this negative by hand in Ad Center. Walmart has no file for negatives.',
-      });
-    } else if (action.type === 'keyword') {
-      const entity = input.structure?.target(action.campaign, action.adGroup, action.text, 'exact');
+  for (const { id, kind, campaign, adGroup, text } of input.created) {
+    if (kind === 'keyword') {
+      const entity = input.structure?.target(campaign, adGroup, text, 'exact');
       if (!entity || entity.id === '') {
         withheld.push({
           id,
-          reason: `"${action.text}" is not in the newest bulk file, so there is nothing to undo.`,
+          reason: `"${text}" is not in the newest bulk file, so there is nothing to undo.`,
         });
         continue;
       }

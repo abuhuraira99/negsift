@@ -265,6 +265,12 @@ describe('upload files', () => {
 });
 
 describe('undoing what a platform created', () => {
+  /** What the upload file really added, which is all an undo may touch. */
+  const createdBy = (platform: Platform) =>
+    build(platform, CHANGES.slice(0, 3)).rows.flatMap((r) =>
+      r.created ? [{ ...r.created, id: r.id }] : [],
+    );
+
   const fresh = (platform: Platform): AccountStructure =>
     new AccountStructure(platform, [
       ...entities(platform === 'microsoft' ? '180041' : 'Sponsored Products Campaigns'),
@@ -303,7 +309,7 @@ describe('undoing what a platform created', () => {
     'matches the golden file for %s',
     async (platform) => {
       const r = UNDO_CREATES[platform]?.({
-        changes: CHANGES.slice(0, 3),
+        created: createdBy(platform),
         currency: 'USD',
         structure: fresh(platform),
         baseName: `${platform}-undo`,
@@ -318,7 +324,7 @@ describe('undoing what a platform created', () => {
 
   it('never writes a Microsoft delete row without an ID', async () => {
     const r = UNDO_CREATES.microsoft?.({
-      changes: CHANGES.slice(0, 3),
+      created: createdBy('microsoft'),
       currency: 'USD',
       structure: fresh('microsoft'),
       baseName: 'x',
@@ -328,7 +334,7 @@ describe('undoing what a platform created', () => {
     expect(deleted.length).toBeGreaterThan(0);
     for (const line of deleted) expect(line.split(',')[2]).toMatch(/^\d+$/);
     const none = UNDO_CREATES.microsoft?.({
-      changes: CHANGES.slice(0, 3),
+      created: createdBy('microsoft'),
       currency: 'USD',
       structure: null,
       baseName: 'x',

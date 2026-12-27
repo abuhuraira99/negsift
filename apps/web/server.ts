@@ -12,7 +12,8 @@ import { cookieSession, openDb } from '@negsift/api/node';
  * DATABASE_URL  a Postgres address. Without it, data goes to a folder and nothing needs installing.
  * DATA_DIR      that folder (.data/db)
  * HTTPS=1       set when a proxy in front adds HTTPS, so cookies are marked secure
- * TRUST_PROXY=1 set when that proxy fills in x-forwarded-for, so rate limits see real visitors
+ * TRUST_PROXY=1 set when exactly one proxy in front adds the visitor to x-forwarded-for, so rate limits see real visitors.
+ *               Only the last address is used, because a visitor can write anything before it
  */
 const port = Number(process.env.PORT ?? 5181);
 const files = join(import.meta.dirname, 'dist', 'server');
@@ -40,7 +41,7 @@ const app = createApp({
   session: cookieSession(https),
   address: (c) =>
     (process.env.TRUST_PROXY === '1'
-      ? c.req.header('x-forwarded-for')?.split(',')[0]?.trim()
+      ? c.req.header('x-forwarded-for')?.split(',').at(-1)?.trim()
       : undefined) ??
     getConnInfo(c).remote.address ??
     'unknown',

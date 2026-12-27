@@ -196,6 +196,8 @@ export const action = z.discriminatedUnion('type', [
 ]);
 export const decision = z.object({
   ids: z.array(id).min(1).max(5000),
+  /** What each suggestion looked like to the person deciding. */
+  versions: z.record(id, z.string().length(32)).optional(),
   decision: z.discriminatedUnion('type', [
     z.object({ type: z.literal('approve') }),
     z.object({ type: z.literal('recommend') }),

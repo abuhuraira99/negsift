@@ -1,4 +1,5 @@
 import type { MatchType } from '@negsift/engine';
+import { ANY_PRODUCT } from '../spec.ts';
 import type { FormatSpec } from '../spec.ts';
 
 /** Column names, values and sources are in docs/formats/microsoft.md. */
@@ -14,7 +15,7 @@ export function microsoftMatchType(raw: string, target: string): MatchType {
 
 const shared = {
   platform: 'microsoft',
-  adProduct: 'Search',
+  adProduct: ANY_PRODUCT,
   matchType: microsoftMatchType,
   dateOrder: 'mdy',
 } as const;

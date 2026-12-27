@@ -99,6 +99,19 @@ export function parseScaled(text: string, mark: DecimalMark, places: number): nu
     clean = clean.slice(0, -1);
   }
   const grouping = mark === '.' ? ',' : '.';
+  // "3,50" read with a decimal point would silently become 350. Real grouping ends in three digits.
+  const groups = (clean.split(mark)[0] ?? '').split(grouping);
+  if (
+    groups.length > 1 &&
+    !(
+      groups.at(-1)?.length === 3 &&
+      groups.slice(1, -1).every((g) => g.length === 2 || g.length === 3) &&
+      (groups[0]?.length ?? 0) >= 1 &&
+      (groups[0]?.length ?? 9) <= 3
+    )
+  )
+    return null;
+  if ((clean.split(mark)[1] ?? '').includes(grouping)) return null;
   const normal = clean.split(grouping).join('').replace(mark, '.');
   if (!/^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(normal)) return null;
   const value = scale(normal, places);

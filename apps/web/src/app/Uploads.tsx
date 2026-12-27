@@ -17,7 +17,8 @@ interface ExportRow {
   readonly id: string;
   readonly kind: 'changes' | 'undo';
   readonly undoes: string | null;
-  readonly undoneBy: string | null;
+  /** Changes that no uploaded undo file has taken back. */
+  readonly notUndone: number;
   readonly accountId: string;
   readonly account: string;
   readonly platform: Platform;
@@ -70,6 +71,7 @@ export default function Uploads({ client, me }: { client: Client; me: Me }): Rea
                   key={r.id}
                   client={client}
                   row={r}
+                  pendingUndo={rows.some((u) => u.undoes === r.id && !u.uploadedOn)}
                   may={may}
                   sample={me.person?.sample ?? false}
                 />
@@ -244,11 +246,14 @@ function Contents({ summary: s, currency }: { summary: Summary; currency: string
 function Made({
   client,
   row,
+  pendingUndo,
   may,
   sample,
 }: {
   client: Client;
   row: ExportRow;
+  /** An undo file was made and is waiting to be uploaded. */
+  pendingUndo: boolean;
   may: boolean;
   sample: boolean;
 }): ReactNode {
@@ -284,7 +289,11 @@ function Made({
           <p className="soft">
             {row.by}, {when(row.at)}.{' '}
             {row.uploadedOn ? `Uploaded ${formatDay(row.uploadedOn)}.` : 'Not uploaded yet.'}
-            {row.undoneBy ? ' An undo file was made.' : ''}
+            {row.kind === 'changes' && row.notUndone < row.changes
+              ? row.notUndone === 0
+                ? ' All of it was undone.'
+                : ` ${row.changes - row.notUndone} of ${row.changes} undone.`
+              : ''}
           </p>
         </div>
         <span className="push" />
@@ -319,21 +328,25 @@ function Made({
                 Old bids, to go back
               </Button>
             ))}
-            {may && row.uploadedOn && row.kind === 'changes' && !row.undoneBy && (
-              <Button
-                small
-                busy={busy === 'undo'}
-                onClick={() =>
-                  void doing(
-                    'undo',
-                    () => api.post(`${base}/undo`),
-                    'Undo file made. It is at the top of this list',
-                  )
-                }
-              >
-                Undo everything in this file
-              </Button>
-            )}
+            {may &&
+              row.uploadedOn &&
+              row.kind === 'changes' &&
+              row.notUndone > 0 &&
+              !pendingUndo && (
+                <Button
+                  small
+                  busy={busy === 'undo'}
+                  onClick={() =>
+                    void doing(
+                      'undo',
+                      () => api.post(`${base}/undo`),
+                      'Undo file made. It is at the top of this list',
+                    )
+                  }
+                >
+                  {row.notUndone < row.changes ? 'Undo the rest' : 'Undo everything in this file'}
+                </Button>
+              )}
             {may && !row.uploadedOn && (
               <Button
                 small

@@ -38,7 +38,10 @@ export class AccountStructure {
       if (e.kind === 'campaign') this.#put(this.#campaigns, e.campaign, e, e.campaignId);
       else if (e.kind === 'adGroup')
         this.#put(this.#groups, joinKey(e.campaign, e.adGroup), e, e.adGroupId);
-      else if (e.kind === 'keyword' || e.kind === 'target') {
+      else if (e.state === 'archived') {
+        // Archived twins share a name with live items. They must never be picked for a change or count as a block.
+        continue;
+      } else if (e.kind === 'keyword' || e.kind === 'target') {
         this.#targets.set(bidKey(e.campaign, e.adGroup, e.text, e.matchType), e);
       } else this.#negatives.set(negativeKey(e.campaign, e.adGroup, e.text, e.matchType), e);
     }

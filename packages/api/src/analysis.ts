@@ -6,7 +6,6 @@ import {
   Collector,
   DEFAULT_SETTINGS,
   joinKey,
-  PLATFORM_NAMES,
 } from '@negsift/engine';
 import type {
   Action,
@@ -179,51 +178,123 @@ export async function getRules(
 /** Negatives, keywords and bids already sent to a platform, which a bulk file from before the upload won't show. */
 async function sentChanges(tx: Sql, clientId: string): Promise<Map<string, Sent[]>> {
   const rows = await tx.query<Sent & { account_id: string }>(
-    `select e.account_id, i.action, e.uploaded_on::text as on from export_items i join exports e on e.id = i.export_id
-     where e.client_id = $1 and e.kind = 'changes' and e.uploaded_on is not null
-       and not exists (select 1 from exports u where u.undoes = e.id and u.uploaded_on is not null)
+    `select e.account_id, i.action, e.uploaded_on::text as on,
+       e.marked_at > coalesce((select max(s.created_at) from imports s where s.account_id = e.account_id and s.kind = 'setup'), '-infinity') as "afterSetup"
+     from export_items i join exports e on e.id = i.export_id
+     where e.client_id = $1 and e.kind = 'changes' and e.uploaded_on is not null and not ${UNDONE}
      order by e.uploaded_on, e.created_at`,
     [clientId],
   );
   return Map.groupBy(rows, (r) => r.account_id);
 }
 
+/** True for an item (i) of an export (e) that an uploaded undo file took back. */
+export const UNDONE = `exists (
+  select 1 from exports u join export_items ui on ui.export_id = u.id
+  where u.undoes = e.id and u.uploaded_on is not null and ui.suggestion_id = i.suggestion_id)`;
+
 interface Sent {
   readonly action: Action;
   readonly on: string;
+  /** False when a setup file was imported since. That file is then the truth, whatever was sent before it. */
+  readonly afterSetup: boolean;
 }
 
-function withSent(known: Known, sent: readonly Sent[], lastDay: string | null): Known {
-  const restingBids = new Set<string>();
-  const negatives = [...(known.negatives ?? [])];
-  const exactKeywords = new Set(known.exactKeywords ?? []);
-  const bids = new Map(known.bids ?? []);
-  for (const { action: a, on } of sent) {
-    if (a.type === 'negative') {
+/** The setup as it stands now: the last bulk file, plus what was uploaded after it. */
+function withSent(
+  structure: AccountStructure | undefined,
+  sent: readonly Sent[],
+  platform: AccountRow['platform'],
+): AccountStructure | null {
+  const recent = sent.filter((s) => s.afterSetup).map((s) => s.action);
+  if (!structure || recent.length === 0) return structure ?? null;
+  const entities = [...structure.entities];
+  const add = (
+    e: Pick<Entity, 'kind' | 'campaign' | 'adGroup' | 'text' | 'matchType' | 'bidMicros'>,
+  ): void => {
+    // Its ID is only known after the next bulk file, and an empty one is never written to a file.
+    entities.push({
+      adProduct: '',
+      source: '',
+      campaignId: '',
+      adGroupId: '',
+      id: '',
+      state: 'enabled',
+      ...e,
+    });
+  };
+  for (const a of recent) {
+    if (a.type === 'bid') {
+      const at = entities.findLastIndex(
+        (e) =>
+          (e.kind === 'keyword' || e.kind === 'target') &&
+          e.state !== 'archived' &&
+          bidKey(e.campaign, e.adGroup, e.text, e.matchType) ===
+            bidKey(a.campaign, a.adGroup, a.target, a.matchType),
+      );
+      const found = entities[at];
+      if (found) entities[at] = { ...found, bidMicros: a.toMicros };
+    } else if (a.type === 'negative') {
       for (const p of a.places)
-        negatives.push({ campaign: p.campaign, adGroup: p.adGroup, text: a.text, match: a.match });
-    } else if (a.type === 'keyword') {
-      exactKeywords.add(a.text.toLowerCase());
+        add({
+          kind: 'negative',
+          campaign: p.campaign,
+          adGroup: p.adGroup,
+          text: a.text,
+          matchType: a.match,
+          bidMicros: null,
+        });
+    } else {
+      add({
+        kind: 'keyword',
+        campaign: a.campaign,
+        adGroup: a.adGroup,
+        text: a.text,
+        matchType: 'exact',
+        bidMicros: a.bidMicros,
+      });
       if (a.blockSource)
         for (const s of a.sources)
-          negatives.push({
+          add({
+            kind: 'negative',
             campaign: s.campaign,
             adGroup: s.adGroup,
             text: a.text,
-            match: 'exact',
+            matchType: 'exact',
+            bidMicros: null,
           });
-    } else {
-      const key = bidKey(a.campaign, a.adGroup, a.target, a.matchType);
-      bids.set(key, a.toMicros);
-      if (lastDay && lastDay < addDays(on, BID_REST_DAYS)) restingBids.add(key);
     }
   }
-  return { negatives, exactKeywords, bids, restingBids };
+  return new AccountStructure(platform, entities);
+}
+
+/** The same without any setup file: what was sent is all that is known. */
+function knownFrom(
+  structure: AccountStructure | null,
+  sent: readonly Sent[],
+  last: string | null,
+): Known {
+  const known =
+    structure?.known() ??
+    withSent(new AccountStructure('google', []), sent, 'google')?.known() ??
+    {};
+  const bids = new Map(known.bids);
+  const restingBids = new Set<string>();
+  for (const { action: a, on, afterSetup } of sent) {
+    if (a.type !== 'bid') continue;
+    const key = bidKey(a.campaign, a.adGroup, a.target, a.matchType);
+    if (afterSetup) bids.set(key, a.toMicros);
+    if (last && last < addDays(on, BID_REST_DAYS)) restingBids.add(key);
+  }
+  return { ...known, bids, restingBids };
 }
 
 export interface Loaded {
   readonly accounts: AccountRow[];
+  /** Setup files as imported, with the platforms' own IDs. */
   readonly structures: Map<string, AccountStructure>;
+  /** The same with later uploads applied. This is what new files are checked against. */
+  readonly current: Map<string, AccountStructure>;
   readonly known: Map<string, Known>;
   readonly settings: ClientSettings;
   readonly name: string;
@@ -234,14 +305,26 @@ export async function load(tx: Sql, clientId: string): Promise<Loaded> {
   const accounts = await getAccounts(tx, clientId);
   const structures = await getStructures(tx, clientId, accounts);
   const sent = await sentChanges(tx, clientId);
-  const last = await lastDay(tx, clientId);
-  const known = new Map(
-    accounts.map((a) => [
-      accountKey(a.platform, a.id, a.currency),
-      withSent(structures.get(a.id)?.known() ?? {}, sent.get(a.id) ?? [], last),
-    ]),
+  const last = new Map(
+    (
+      await tx.query<{ account_id: string; last: string }>(
+        `select account_id, max(range_to)::text as last from imports where client_id = $1 and kind = 'report' and status = 'ready' group by 1`,
+        [clientId],
+      )
+    ).map((r) => [r.account_id, r.last]),
   );
-  return { accounts, structures, known, settings, name };
+  const current = new Map<string, AccountStructure>();
+  const known = new Map<string, Known>();
+  for (const a of accounts) {
+    const mine = sent.get(a.id) ?? [];
+    const now = withSent(structures.get(a.id), mine, a.platform);
+    if (now) current.set(a.id, now);
+    known.set(
+      accountKey(a.platform, a.id, a.currency),
+      knownFrom(now, mine, last.get(a.id) ?? null),
+    );
+  }
+  return { accounts, structures, current, known, settings, name };
 }
 
 export async function lastDay(tx: Sql, clientId: string): Promise<string | null> {
@@ -304,32 +387,46 @@ async function syncQueue(
   clientId: string,
   suggestions: readonly Suggestion[],
 ): Promise<void> {
-  const rows = suggestions
-    .filter((s) => !s.coveredBy)
-    .map((s) => ({
-      key: s.key,
-      account_id: s.account,
-      kind: s.kind,
-      subject: s.subject,
-      weekly_micros: s.weeklyMicros,
-      cost_micros: s.evidence.totals.costMicros,
-      confidence: s.evidence.confidence,
-      data: s,
-    }));
+  const refused = new Set(
+    (
+      await tx.query<{ key: string }>(
+        `select key from suggestions where client_id = $1 and kind = 'block_phrase' and status = 'rejected'`,
+        [clientId],
+      )
+    ).map((r) => r.key),
+  );
+  const rows = suggestions.map((s) => ({
+    key: s.key,
+    account_id: s.account,
+    kind: s.kind,
+    subject: s.subject,
+    weekly_micros: s.weeklyMicros,
+    cost_micros: s.evidence.totals.costMicros,
+    confidence: s.evidence.confidence,
+    data: s,
+    // A search inside a suggested word block waits behind it, and comes forward if the word block is rejected.
+    status: s.coveredBy && !refused.has(s.coveredBy) ? 'gone' : 'open',
+  }));
   await tx.query(
-    `insert into suggestions as s (agency_id, client_id, account_id, key, kind, subject, weekly_micros, cost_micros, confidence, data)
-     select $1, $2, r.account_id, r.key, r.kind, r.subject, r.weekly_micros, r.cost_micros, r.confidence, r.data
-     from jsonb_to_recordset($3::jsonb) as r(key text, account_id uuid, kind text, subject text, weekly_micros bigint, cost_micros bigint, confidence double precision, data jsonb)
+    `insert into suggestions as s (agency_id, client_id, account_id, key, kind, subject, weekly_micros, cost_micros, confidence, data, status)
+     select $1, $2, r.account_id, r.key, r.kind, r.subject, r.weekly_micros, r.cost_micros, r.confidence, r.data, r.status
+     from jsonb_to_recordset($3::jsonb) as r(key text, account_id uuid, kind text, subject text, weekly_micros bigint, cost_micros bigint, confidence double precision, data jsonb, status text)
      on conflict (client_id, key) do update set
        weekly_micros = excluded.weekly_micros, cost_micros = excluded.cost_micros, confidence = excluded.confidence, data = excluded.data, updated_at = now(),
        status = case
-         when s.status = 'gone' then 'open'
+         when excluded.status = 'gone' and s.status in ('open', 'recommended') then 'gone'
+         when s.status = 'gone' then excluded.status
          when s.status = 'snoozed' and s.snooze_until <= current_date then 'open'
          when s.status = 'rejected' and excluded.cost_micros >= 2 * coalesce(s.decided_cost_micros, 0) then 'open'
          when s.status = 'uploaded' and excluded.kind = 'bid' then 'open'
          else s.status end,
-       note = case when s.status = 'rejected' and excluded.cost_micros >= 2 * coalesce(s.decided_cost_micros, 0)
-         then 'Rejected before. It has spent at least twice as much since.' else s.note end
+       -- An edit belongs to the numbers it was made for.
+       edited = case when s.status in ('gone', 'rejected', 'uploaded') or excluded.data->'action' is distinct from s.data->'action' then null else s.edited end,
+       note = case
+         when s.status = 'rejected' and excluded.cost_micros >= 2 * coalesce(s.decided_cost_micros, 0) then 'Rejected before. It has spent at least twice as much since.'
+         when s.status in ('open', 'recommended') and s.edited is not null and excluded.data->'action' is distinct from s.data->'action' then 'It was edited before, but the numbers have changed since.'
+         when s.status in ('gone', 'uploaded') then ''
+         else s.note end
      where s.status not in ('approved', 'exported')`,
     [scope.agencyId, clientId, JSON.stringify(rows)],
   );
@@ -339,5 +436,3 @@ async function syncQueue(
     [clientId, rows.map((r) => r.key)],
   );
 }
-
-export const platformName = (p: AccountRow['platform']): string => PLATFORM_NAMES[p];

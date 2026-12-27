@@ -66,7 +66,12 @@ function trueRatio(
     t.sales += s.clicksPerDay * s.rate * s.orderValue;
   }
   const value = t.orders > 0 ? (t.sales / t.orders) * 1e6 : null;
-  const allowed = allowedCostPerOrder(settings, value, limit);
+  const allowed = allowedCostPerOrder(
+    settings,
+    value,
+    limit,
+    settings.goal.kind === 'cpa' ? settings.goal.currency : '',
+  );
   if (allowed === null || t.orders === 0) return Infinity;
   return ((t.cost / t.orders) * 1e6) / allowed;
 }

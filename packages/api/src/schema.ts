@@ -138,10 +138,13 @@ export const MIGRATIONS: readonly { readonly name: string; readonly sql: string 
       warnings jsonb not null default '[]',
       created_by uuid not null,
       created_at timestamptz not null default now(),
+      -- The order files were finished in. The newest one wins for the days it covers.
+      finished_seq bigint,
       unique (client_id, id),
       foreign key (agency_id, client_id) references clients (agency_id, id) on delete cascade,
       foreign key (client_id, account_id) references accounts (client_id, id) on delete cascade
     );
+    create sequence import_finish;
     create table import_rejects (
       agency_id uuid not null,
       client_id uuid not null,
@@ -262,6 +265,8 @@ export const MIGRATIONS: readonly { readonly name: string; readonly sql: string 
       created_at timestamptz not null default now(),
       result jsonb not null,
       uploaded_on date,
+      -- When it was marked. A setup file imported later already contains these changes.
+      marked_at timestamptz,
       unique (client_id, id),
       foreign key (agency_id, client_id) references clients (agency_id, id) on delete cascade,
       foreign key (client_id, account_id) references accounts (client_id, id) on delete cascade

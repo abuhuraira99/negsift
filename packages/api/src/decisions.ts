@@ -1,5 +1,12 @@
-import { formatDay, formatMoney, money, negativeBlocks, normaliseTerm } from '@negsift/engine';
-import type { Action, Suggestion } from '@negsift/engine';
+import {
+  createProtector,
+  formatDay,
+  formatMoney,
+  money,
+  negativeBlocks,
+  normaliseTerm,
+} from '@negsift/engine';
+import type { Action, ClientSettings, Suggestion } from '@negsift/engine';
 import { getSettings } from './analysis.ts';
 import type { Scope, Sql } from './db.ts';
 import { ApiError, notFound } from './errors.ts';
@@ -23,9 +30,14 @@ export interface QueueRow {
   readonly edited: Action | null;
   readonly note: string;
   readonly snooze_until: string | null;
+  /** Changes when the action or its evidence does. An approval names the version the person was looking at. */
+  readonly version: string;
 }
 
-const COLUMNS = `id, account_id, kind, subject, status, weekly_micros, cost_micros, confidence, data, edited, note, snooze_until::text`;
+/** A suggestion that was put off is open again from its day on, also when no new file arrived. */
+export const STATUS = `case when status = 'snoozed' and snooze_until <= current_date then 'open' else status end`;
+const COLUMNS = `id, account_id, kind, subject, ${STATUS} as status, weekly_micros, cost_micros, confidence, data, edited, note, snooze_until::text,
+  md5(coalesce(edited, data->'action')::text || (data->'evidence')::text) as version`;
 
 export const getQueue = (
   tx: Sql,
@@ -33,7 +45,7 @@ export const getQueue = (
   statuses: readonly Status[],
 ): Promise<QueueRow[]> =>
   tx.query<QueueRow>(
-    `select ${COLUMNS} from suggestions where client_id = $1 and status = any ($2::text[]) order by weekly_micros desc, key`,
+    `select ${COLUMNS} from suggestions where client_id = $1 and ${STATUS} = any ($2::text[]) order by weekly_micros desc, key`,
     [clientId, statuses],
   );
 
@@ -89,6 +101,7 @@ export async function decide(
   clientId: string,
   ids: readonly string[],
   decision: Decision,
+  versions: Readonly<Record<string, string>> = {},
 ): Promise<{ id: string; was: Status }[]> {
   allow(scope.role, decision.type === 'approve' ? 'approve' : 'recommend');
   const rows = await tx.query<QueueRow>(
@@ -113,6 +126,26 @@ export async function decide(
         `"${approved.subject}" is approved. Only an approver can change that.`,
       );
   }
+  const changed = rows.find((r) => versions[r.id] !== undefined && versions[r.id] !== r.version);
+  if (changed) {
+    throw new ApiError(
+      409,
+      'changed',
+      `"${changed.subject}" changed since you opened it. Look at it again before deciding.`,
+    );
+  }
+  if (decision.type === 'approve') {
+    const { settings } = await getSettings(tx, clientId);
+    for (const r of rows) {
+      const guarded = guardedBy(r.edited ?? r.data.action, settings);
+      if (guarded)
+        throw new ApiError(
+          422,
+          'protected',
+          `"${r.subject}" would block "${guarded}", which is protected for this client.`,
+        );
+    }
+  }
   const incomplete =
     decision.type === 'approve' && rows.find((r) => needsPlace(r.edited ?? r.data.action));
   if (incomplete)
@@ -129,6 +162,15 @@ export async function decide(
       decision.type === 'reject' ? decision.reason : '',
     ],
   );
+  // The searches inside a word block come forward when it is rejected, and step back when it is not.
+  const words = rows.filter((r) => r.kind === 'block_phrase').map((r) => r.data.key);
+  if (words.length > 0) {
+    const [from, to] = decision.type === 'reject' ? ['gone', 'open'] : ['open', 'gone'];
+    await tx.query(
+      `update suggestions set status = $3, updated_at = now() where client_id = $1 and data->>'coveredBy' = any ($2::text[]) and status = $4`,
+      [clientId, words, to, from],
+    );
+  }
   await record(
     tx,
     scope,
@@ -156,6 +198,74 @@ export async function decide(
 const needsPlace = (action: Action): boolean =>
   action.type === 'keyword' && (action.campaign === '' || action.adGroup === '');
 
+const spot = (p: { campaign: string; adGroup: string }): string => `${p.campaign}\n${p.adGroup}`;
+
+/** Takes only what a person may change from an edit. Everything else stays as the engine suggested it. */
+function merge(original: Action, edit: Action): Action {
+  if (edit.type === 'negative' && original.type === 'negative') {
+    const wanted = new Set(edit.places.map(spot));
+    const places = original.places.filter((p) => wanted.has(spot(p)));
+    if (places.length === 0)
+      throw new ApiError(422, 'no_places', 'Keep at least one place, or reject the suggestion.');
+    if (places.length !== wanted.size)
+      throw new ApiError(
+        422,
+        'new_place',
+        'Only places where the search spent money can be blocked.',
+      );
+    return { ...original, places };
+  }
+  if (edit.type === 'keyword' && original.type === 'keyword') {
+    return {
+      ...original,
+      campaign: edit.campaign,
+      adGroup: edit.adGroup,
+      bidMicros: edit.bidMicros,
+      blockSource: edit.blockSource,
+    };
+  }
+  if (edit.type === 'bid' && original.type === 'bid') {
+    if (
+      edit.target !== original.target ||
+      spot(edit) !== spot(original) ||
+      edit.matchType !== original.matchType
+    )
+      throw new ApiError(422, 'wrong_target', 'Only the new bid can be edited.');
+    return { ...original, toMicros: edit.toMicros };
+  }
+  throw new ApiError(422, 'wrong_action', "An edit can't turn one kind of change into another.");
+}
+
+/** The brand or protected entry a change would block, or null. Checked again at approval and when a file is made. */
+export function guardedBy(action: Action, settings: ClientSettings): string | null {
+  if (action.type === 'bid' || (action.type === 'keyword' && !action.blockSource)) return null;
+  const negative = {
+    text: action.text,
+    match: action.type === 'negative' ? action.match : ('exact' as const),
+  };
+  const entries = [...settings.brandTerms, ...settings.protectedTerms];
+  return (
+    entries.find((e) => negativeBlocks(negative, e)) ??
+    createProtector(settings.brandTerms, settings.protectedTerms)(action.text)?.entry ??
+    null
+  );
+}
+
+async function adGroupExists(
+  tx: Sql,
+  clientId: string,
+  accountId: string,
+  campaign: string,
+  adGroup: string,
+): Promise<boolean> {
+  const found = await tx.query(
+    `select 1 from entities where client_id = $1 and account_id = $2 and data->>'campaign' = $3 and data->>'adGroup' = $4
+     union all select 1 from facts where client_id = $1 and account_id = $2 and campaign = $3 and ad_group = $4 limit 1`,
+    [clientId, accountId, campaign, adGroup],
+  );
+  return found.length > 0;
+}
+
 /** Changes what will be done, before it is approved. The original suggestion stays on record. */
 export async function edit(
   tx: Sql,
@@ -173,42 +283,28 @@ export async function edit(
   if (!['open', 'recommended'].includes(row.status))
     throw new ApiError(409, 'decided', 'Put this back in the queue before editing it.');
   const original = row.data.action;
-  if (action.type !== original.type)
-    throw new ApiError(422, 'wrong_action', "An edit can't turn one kind of change into another.");
-  if (action.type === 'negative' && original.type === 'negative') {
-    if (action.places.length === 0)
-      throw new ApiError(422, 'no_places', 'Keep at least one place, or reject the suggestion.');
-    const { settings } = await getSettings(tx, clientId);
-    for (const guarded of [...settings.brandTerms, ...settings.protectedTerms]) {
-      if (negativeBlocks(action, guarded)) {
-        throw new ApiError(
-          422,
-          'protected',
-          `"${action.text}" would block "${guarded}", which is protected for this client.`,
-        );
-      }
-    }
-    const allowed = new Set(original.places.map((p) => `${p.campaign}\n${p.adGroup}`));
-    if (action.places.some((p) => !allowed.has(`${p.campaign}\n${p.adGroup}`)))
-      throw new ApiError(
-        422,
-        'new_place',
-        'Only places where the search spent money can be blocked.',
-      );
-  }
+  const { settings } = await getSettings(tx, clientId);
+  const next = merge(original, action);
+  const guarded = guardedBy(next, settings);
+  if (guarded)
+    throw new ApiError(
+      422,
+      'protected',
+      `"${row.subject}" would block "${guarded}", which is protected for this client.`,
+    );
   if (
-    action.type === 'bid' &&
-    original.type === 'bid' &&
-    (action.target !== original.target ||
-      action.campaign !== original.campaign ||
-      action.adGroup !== original.adGroup ||
-      action.matchType !== original.matchType)
+    next.type === 'keyword' &&
+    !(await adGroupExists(tx, clientId, row.account_id, next.campaign, next.adGroup))
   ) {
-    throw new ApiError(422, 'wrong_target', 'Only the new bid can be edited.');
+    throw new ApiError(
+      422,
+      'no_ad_group',
+      `There is no ad group "${next.adGroup}" in "${next.campaign}" in this account.`,
+    );
   }
   const [saved] = await tx.query<QueueRow>(
     `update suggestions set edited = $3, updated_at = now() where client_id = $1 and id = $2 returning ${COLUMNS}`,
-    [clientId, id, JSON.stringify(action)],
+    [clientId, id, JSON.stringify(next)],
   );
   if (!saved) throw notFound('The suggestion');
   await record(tx, scope, [
@@ -216,8 +312,8 @@ export async function edit(
       clientId,
       type: 'edit',
       suggestionId: id,
-      summary: `Edited "${row.subject}" to ${describe(action, row.data.currency)}`,
-      detail: { from: row.edited ?? original, to: action },
+      summary: `Edited "${row.subject}" to ${describe(next, row.data.currency)}`,
+      detail: { from: row.edited ?? original, to: next },
     },
   ]);
   return saved;

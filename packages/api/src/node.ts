@@ -21,7 +21,14 @@ export async function openDb(url: string | undefined, folder = '.data/db'): Prom
 function postgresDb(url: string): Db {
   // Every bigint in the schema is checked to be a safe whole number before it goes in.
   pg.types.setTypeParser(pg.types.builtins.INT8, Number);
-  const pool = new pg.Pool({ connectionString: url, max: 10 });
+  const pool = new pg.Pool({
+    connectionString: url,
+    max: 10,
+    connectionTimeoutMillis: 15_000,
+    idle_in_transaction_session_timeout: 120_000,
+  });
+  // The database may drop idle connections. Without a listener that would end the whole process.
+  pool.on('error', (error) => console.error('A database connection was lost:', error.message));
   const wrap = (on: {
     query: (text: string, values?: unknown[]) => Promise<{ rows: unknown[] }>;
   }): Sql => ({

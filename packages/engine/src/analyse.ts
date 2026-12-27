@@ -284,7 +284,8 @@ class AccountAnalysis {
     }
     this.#baseline = new Baseline(this.#terms.values());
 
-    const judgeable = this.#baseline.orders >= MIN_ACCOUNT_ORDERS;
+    const goalFits = settings.goal.kind !== 'cpa' || settings.goal.currency === data.currency;
+    const judgeable = this.#baseline.orders >= MIN_ACCOUNT_ORDERS && goalFits;
     if (judgeable) {
       this.#judgeTerms();
       this.#findPatterns();
@@ -327,6 +328,7 @@ class AccountAnalysis {
       expectation,
       settings: this.#settings,
       limit,
+      currency: this.#data.currency,
       claim,
     });
   }
@@ -911,12 +913,18 @@ function applyRules(suggestions: Suggestion[], rules: readonly Rule[]): Suggesti
   const leave = rules.filter((r) => r.effect === 'leave');
   const ready = rules.filter((r) => r.effect === 'ready');
   if (leave.length === 0 && ready.length === 0) return suggestions;
-  return suggestions
-    .filter((s) => !leave.some((r) => ruleMatches(r, subjectOf(s))))
-    .map((s) => {
-      const match = ready.find((r) => ruleMatches(r, subjectOf(s)));
-      return match ? { ...s, readyBy: match.name } : s;
-    });
+  const kept = suggestions.filter((s) => !leave.some((r) => ruleMatches(r, subjectOf(s))));
+  const keys = new Set(kept.map((s) => s.key));
+  return kept.map((s) => {
+    const match = ready.find((r) => ruleMatches(r, subjectOf(s)));
+    // Without the word block that covered it, a search has to stand on its own again.
+    const { coveredBy, ...rest } = s;
+    return {
+      ...rest,
+      ...(coveredBy && keys.has(coveredBy) ? { coveredBy } : {}),
+      ...(match ? { readyBy: match.name } : {}),
+    };
+  });
 }
 
 /** Runs the whole analysis for one client. Accounts are judged separately and never added together. */

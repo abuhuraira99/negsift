@@ -1,4 +1,5 @@
 import type { MatchType } from '@negsift/engine';
+import { ANY_PRODUCT } from '../spec.ts';
 import type { FormatSpec } from '../spec.ts';
 
 /** Column names, values and sources are in docs/formats/google.md. */
@@ -31,7 +32,7 @@ export const GOOGLE_FORMATS: readonly FormatSpec[] = [
     id: 'google-search-terms',
     platform: 'google',
     name: 'Search terms report',
-    adProduct: 'Search',
+    adProduct: ANY_PRODUCT,
     columns: {
       day: ['Day', 'Date'],
       week: ['Week'],

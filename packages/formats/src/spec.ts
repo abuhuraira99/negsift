@@ -59,6 +59,9 @@ export const FIELD_NAMES: Record<Field, string> = {
 /** A report can't be used without these. */
 export const REQUIRED: readonly Field[] = ['term', 'campaign', 'clicks', 'cost', 'orders'];
 
+/** The ad product of lines in a file that doesn't say. Such a file may cover any of them. */
+export const ANY_PRODUCT = 'All ads';
+
 export type Confirmed = 'platform' | 'third party' | 'not confirmed';
 
 export interface FormatSpec {

@@ -1,5 +1,6 @@
 import { addDays, formatDay, spanDays } from '@negsift/engine';
 import type { Fact, Platform } from '@negsift/engine';
+import { ANY_PRODUCT } from '@negsift/formats';
 import type { Entity } from '@negsift/formats';
 import type { Scope, Sql } from './db.ts';
 import { ApiError, notFound } from './errors.ts';
@@ -193,9 +194,33 @@ interface Earlier {
   readonly products: string[];
 }
 
-/** "Sponsored ads" is a report that doesn't say which ad product each line is, so it may hold any of them. */
-const sameProducts = (a: readonly string[], b: readonly string[]): boolean =>
-  a.includes('Sponsored ads') || b.includes('Sponsored ads') || a.some((p) => b.includes(p));
+const product = (name: string): string => name.toLowerCase().replace(/ campaigns?$/, '');
+const anyProduct = (products: readonly string[]): boolean => products.includes(ANY_PRODUCT);
+
+/** The products in `old` that `newer` also covers. Null means all of them, because one of the files doesn't say. */
+function sharedProducts(
+  old: readonly string[],
+  newer: readonly string[],
+): readonly string[] | null {
+  if (anyProduct(old) || anyProduct(newer)) return null;
+  const wanted = new Set(newer.map(product));
+  return old.filter((p) => wanted.has(product(p)));
+}
+const overlaps = (old: Earlier, products: readonly string[]): boolean =>
+  sharedProducts(old.products, products)?.length !== 0;
+
+/** Hides the lines of an older file that a newer one replaces: same product, and any day in common. */
+async function hide(
+  tx: Sql,
+  old: Earlier,
+  newer: Omit<Earlier, 'file_name' | 'grain'>,
+): Promise<void> {
+  await tx.query(
+    `update facts set hidden_by = $2 where import_id = $1 and hidden_by is null and day <= $4 and day + days - 1 >= $3
+       and ($5::text[] is null or ad_product = any ($5::text[]))`,
+    [old.id, newer.id, newer.from, newer.to, sharedProducts(old.products, newer.products)],
+  );
+}
 
 export interface Finished {
   readonly accepted: number;
@@ -250,32 +275,40 @@ export async function finishImport(
   const earlier = (
     await tx.query<Earlier>(
       `select id, file_name, grain, range_from::text as from, range_to::text as to, products from imports
-       where account_id = $1 and kind = 'report' and status = 'ready' and range_from <= $3 and range_to >= $2 order by seq`,
+       where account_id = $1 and kind = 'report' and status = 'ready' and range_from <= $3 and range_to >= $2 order by finished_seq`,
       [account_id, from, to],
     )
-  ).filter((e) => sameProducts(e.products, found.products));
+  ).filter((e) => overlaps(e, found.products));
 
-  const partly = earlier.filter((e) => e.grain === 'period' && (e.from < from || e.to > to));
-  if (partly.length > 0 && input.overlap !== 'replace') {
+  // A line that covers several days can't be cut where the new file starts or ends.
+  const cut = await tx.query<{ import_id: string }>(
+    `select distinct import_id from facts
+     where import_id = any ($1::uuid[]) and hidden_by is null and days > 1 and day <= $3 and day + days - 1 >= $2 and (day < $2 or day + days - 1 > $3)`,
+    [earlier.map((e) => e.id), from, to],
+  );
+  // A file that could only be read in part must not quietly take the place of a complete one.
+  if (earlier.length > 0 && found.rejected > found.accepted * 0.05 && input.overlap !== 'replace') {
     throw new ApiError(
       409,
       'partial_overlap',
-      `"${partly[0]?.file_name}" covers ${formatDay(partly[0]?.from ?? '')} to ${formatDay(partly[0]?.to ?? '')} as one total, which overlaps this file in part. Keeping both would count some days twice.`,
+      `${found.rejected} of the ${found.rejected + found.accepted} lines in this file could not be read, and it covers days that "${earlier[0]?.file_name}" already has. Replacing would lose those lines.`,
+      { files: earlier.map((p) => ({ fileName: p.file_name, from: p.from, to: p.to })) },
+    );
+  }
+  const partly = earlier.filter((e) => cut.some((c) => c.import_id === e.id));
+  if (partly.length > 0 && input.overlap !== 'replace') {
+    const [first] = partly;
+    throw new ApiError(
+      409,
+      'partial_overlap',
+      `"${first?.file_name}" has ${first?.grain === 'period' ? `one total for ${formatDay(first.from)} to ${formatDay(first.to)}` : 'weekly lines'} that overlap${first?.grain === 'period' ? 's' : ''} this file in part. Keeping both would count some days twice. Replacing leaves out the older lines that overlap.`,
       { files: partly.map((p) => ({ fileName: p.file_name, from: p.from, to: p.to })) },
     );
   }
-  for (const e of earlier) {
-    if (e.grain === 'period')
-      await tx.query('update facts set hidden_by = $2 where import_id = $1', [e.id, importId]);
-    else
-      await tx.query(
-        'update facts set hidden_by = $2 where import_id = $1 and day between $3 and $4',
-        [e.id, importId, from, to],
-      );
-  }
+  for (const e of earlier) await hide(tx, e, { id: importId, from, to, products: found.products });
   await tx.query('update facts set hidden_by = null where import_id = $1', [importId]);
   await tx.query(
-    `update imports set status = 'ready', grain = $2, range_from = $3, range_to = $4, products = $5, rows = $6, accepted = $7, rejected = $8,
+    `update imports set status = 'ready', finished_seq = nextval('import_finish'), grain = $2, range_from = $3, range_to = $4, products = $5, rows = $6, accepted = $7, rejected = $8,
        cost_micros = $9, stated_cost_micros = $10, warnings = $11 where id = $1`,
     [
       importId,
@@ -338,23 +371,14 @@ export async function removeImport(
   // Something newer may cover the days that just came back, so the order of files is played again.
   const files = await tx.query<Earlier>(
     `select id, file_name, grain, range_from::text as from, range_to::text as to, products from imports
-     where account_id = $1 and kind = 'report' and status = 'ready' order by seq`,
+     where account_id = $1 and kind = 'report' and status = 'ready' order by finished_seq`,
     [row.account_id],
   );
   for (const [i, e] of files.entries()) {
-    for (const newer of files.slice(i + 1)) {
-      if (newer.from > e.to || newer.to < e.from || !sameProducts(e.products, newer.products))
-        continue;
-      if (e.grain === 'period')
-        await tx.query(
-          'update facts set hidden_by = $2 where import_id = $1 and hidden_by is null',
-          [e.id, newer.id],
-        );
-      else
-        await tx.query(
-          'update facts set hidden_by = $2 where import_id = $1 and hidden_by is null and day between $3 and $4',
-          [e.id, newer.id, newer.from, newer.to],
-        );
+    // Newest first, so each line ends up hidden by the last file that covers it.
+    for (const newer of files.slice(i + 1).reverse()) {
+      if (newer.from <= e.to && newer.to >= e.from && overlaps(e, newer.products))
+        await hide(tx, e, newer);
     }
   }
   await record(tx, scope, [
