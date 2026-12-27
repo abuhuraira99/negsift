@@ -39,7 +39,7 @@ h3 {
   text-wrap: balance;
 }
 h1 {
-  font-size: clamp(2.375rem, 1.1rem + 4.1vw, 4.5rem);
+  font-size: clamp(2.375rem, 1.3rem + 3.4vw, 4.25rem);
   font-weight: 800;
   line-height: 0.98;
   letter-spacing: -0.04em;
@@ -131,7 +131,7 @@ a {
   margin-inline: auto 0;
 }
 .nav nav a {
-  padding: 0.6rem 0.75rem;
+  padding: 0.7rem 0.75rem;
   text-decoration: none;
   font-weight: 600;
   font-size: 1rem;
@@ -199,8 +199,8 @@ main {
 }
 .hero .wrap {
   display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-  gap: 3.5rem;
+  grid-template-columns: minmax(0, 26rem) minmax(0, 1fr);
+  gap: 3.25rem;
   align-items: center;
 }
 .hero__lead {
@@ -324,6 +324,11 @@ main {
   margin-top: 2.5rem;
 }
 
+.steps .shot {
+  aspect-ratio: 5 / 3;
+  object-fit: cover;
+  object-position: 0 0;
+}
 .steps {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -447,6 +452,14 @@ tbody tr + tr > * {
   line-height: 1.5;
 }
 
+@media (min-width: 1101px) {
+  .section--two {
+    min-height: 200svh;
+  }
+  .section--two .steps {
+    gap: 9vh 2.5rem;
+  }
+}
 @media (max-width: 1100px) {
   :root {
     --gut: 48px;
@@ -495,8 +508,9 @@ tbody tr + tr > * {
     min-height: 0;
   }
   .hero__shot {
-    object-position: 30% 0;
-    aspect-ratio: 4 / 3;
+    aspect-ratio: 39 / 56;
+    max-width: 360px;
+    margin-inline: auto;
   }
   .steps,
   .faq,

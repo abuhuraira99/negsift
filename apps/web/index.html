@@ -57,14 +57,22 @@
               your computer.
             </p>
           </div>
-          <img
-            class="shot hero__shot"
-            src="./shots/review.webp"
-            width="1440"
-            height="900"
-            alt="The review queue. A yellow ticket suggests blocking a search, with its weekly cost, the reason and Approve, Reject and Later buttons."
-            fetchpriority="high"
-          />
+          <picture>
+            <source
+              media="(max-width: 700px)"
+              srcset="./shots/review-phone.webp"
+              width="390"
+              height="560"
+            />
+            <img
+              class="shot hero__shot"
+              src="./shots/review.webp"
+              width="1440"
+              height="900"
+              alt="The review queue. A yellow ticket suggests blocking a search, with its weekly cost, the reason and Approve, Reject and Later buttons."
+              fetchpriority="high"
+            />
+          </picture>
         </div>
       </section>
 
@@ -122,7 +130,7 @@
             class="shot wide"
             src="./shots/table.webp"
             width="1440"
-            height="720"
+            height="620"
             loading="lazy"
             alt="All suggestions in one table with clicks, orders, ACOS, weekly money and how sure the tool is. Approved changes collect in a list on the right."
           />
@@ -137,8 +145,8 @@
               <img
                 class="shot"
                 src="./shots/import.webp"
-                width="960"
-                height="600"
+                width="1180"
+                height="708"
                 loading="lazy"
                 alt="A dropped report, recognised as an Amazon unified export, with its columns previewed."
               />
@@ -152,8 +160,8 @@
               <img
                 class="shot"
                 src="./shots/uploads.webp"
-                width="960"
-                height="600"
+                width="1180"
+                height="708"
                 loading="lazy"
                 alt="The upload file for Amazon, listing each block and bid change before and after."
               />
@@ -167,8 +175,8 @@
               <img
                 class="shot"
                 src="./shots/results.webp"
-                width="960"
-                height="600"
+                width="1180"
+                height="708"
                 loading="lazy"
                 alt="Weekly spend on each changed search before and after the upload."
               />
@@ -182,8 +190,8 @@
               <img
                 class="shot"
                 src="./shots/report.webp"
-                width="960"
-                height="600"
+                width="1180"
+                height="708"
                 loading="lazy"
                 alt="The client report, opening with what was cut off and what it used to cost."
               />
