@@ -1,4 +1,6 @@
 import { PGlite } from '@electric-sql/pglite';
+import type { PGliteOptions } from '@electric-sql/pglite';
+import { Memfs2OpfsFS } from '@electric-sql/pglite/memfs2opfs';
 import { createApp, migrate, pgliteDb } from '@negsift/api';
 import type { Db } from '@negsift/api';
 
@@ -34,16 +36,17 @@ export type ApiMessage =
 const post = (message: ApiMessage, transfer: Transferable[] = []): void =>
   self.postMessage(message, { transfer });
 
-const STORE = 'idb://negsift-1';
+const NAME = 'negsift-1';
+/** IndexedDB keeps each table as one record, and Chrome refuses records over 133 MB. That is near 480,000 lines. */
+const INDEXED_DB_ROWS = 400_000;
 const HEADER = 'x-session';
 
 async function open(): Promise<ReturnType<typeof createApp>> {
   await claim();
-  const lite = await PGlite.create(STORE);
-  const db: Db = pgliteDb(lite as unknown as Parameters<typeof pgliteDb>[0]);
-  await migrate(db);
+  const { db, rowLimit } = await openStore();
   return createApp({
     db,
+    ...(rowLimit ? { rowLimit } : {}),
     limits: false,
     accounts: false,
     session: {
@@ -53,6 +56,50 @@ async function open(): Promise<ReturnType<typeof createApp>> {
     onSampleProgress: (done, total, label) => post({ type: 'progress', done, total, label }),
     onError: (error) => console.error(error),
   });
+}
+
+/** The database keeps its write log in memory here. The usual gigabyte of it would run a page out of memory. */
+const SMALL_LOG = ['max_wal_size = 96MB', 'min_wal_size = 32MB'];
+
+async function openAt(where: PGliteOptions): Promise<Db> {
+  const db: Db = pgliteDb(
+    (await PGlite.create({ ...where, postgresqlconf: SMALL_LOG })) as unknown as Parameters<
+      typeof pgliteDb
+    >[0],
+  );
+  await migrate(db);
+  return db;
+}
+
+/**
+ * Private files are the better store: only the parts that changed are written, so size hardly matters.
+ * Private windows can lack them. Those get IndexedDB.
+ * A workspace always stays in the store it started in.
+ */
+async function openStore(): Promise<{ db: Db; rowLimit?: number }> {
+  const indexed = async (): Promise<{ db: Db; rowLimit: number }> => ({
+    db: await openAt({ dataDir: `idb://${NAME}` }),
+    rowLimit: INDEXED_DB_ROWS,
+  });
+  const known = await indexedDB.databases().catch(() => []);
+  if (known.some((d) => d.name?.endsWith(`/${NAME}`))) return indexed();
+  const root = await navigator.storage.getDirectory().catch(() => null);
+  if (!root) return indexed();
+  const mark = `${NAME}.ready`;
+  const started = await root.getFileHandle(mark).then(
+    () => true,
+    () => false,
+  );
+  try {
+    const db = await openAt({ fs: new Memfs2OpfsFS(NAME) });
+    if (!started) await root.getFileHandle(mark, { create: true });
+    return { db };
+  } catch (error) {
+    // Falling back now would show an empty workspace and hide the real one.
+    if (started) throw error;
+    await root.removeEntry(NAME, { recursive: true }).catch(() => {});
+    return indexed();
+  }
 }
 
 /** Two tabs writing to one database would damage it, so the second one waits its turn. */

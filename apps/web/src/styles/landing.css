@@ -191,16 +191,15 @@ main {
 }
 .hero .wrap,
 .split,
-.closing .wrap {
+.close {
   display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
   gap: 24px;
   align-items: start;
 }
 /* Twelve columns with a 24px gutter: the left side takes five, the right side starts on the sixth. */
 .hero .wrap,
 .split,
-.closing .wrap {
+.close {
   grid-template-columns: calc((100% - 11 * 24px) / 12 * 5 + 4 * 24px) minmax(0, 1fr);
 }
 .hero__lead {
@@ -418,11 +417,11 @@ tbody tr + tr > * {
   display: grid;
 }
 .closing .wrap {
+  display: grid;
   grid-template-rows: 1fr auto;
   row-gap: 3rem;
 }
 .close__shot {
-  align-self: start;
   margin-top: 0.5rem;
 }
 .closing h2 {
@@ -443,11 +442,11 @@ tbody tr + tr > * {
   font-size: 0.9375rem;
   line-height: 1.5;
 }
+.foot p {
+  max-width: none;
+}
 
 @media (min-width: 1101px) {
-  .section--two {
-    min-height: 200svh;
-  }
   .section--two .steps {
     gap: 9vh 24px;
   }
@@ -470,7 +469,7 @@ tbody tr + tr > * {
 @media (max-width: 940px) {
   .hero .wrap,
   .split,
-  .closing .wrap {
+  .close {
     grid-template-columns: minmax(0, 1fr);
     gap: 2.5rem;
   }
@@ -505,9 +504,8 @@ tbody tr + tr > * {
   .btn-row .btn {
     flex: 1 1 100%;
   }
-  .section,
-  .closing {
-    min-height: 0;
+  .answer strong {
+    font-size: 1.75rem;
   }
   /* The words come whole; the picture takes what is left of the screen and runs off its lower edge. */
   .hero {

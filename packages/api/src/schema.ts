@@ -173,7 +173,7 @@ export const MIGRATIONS: readonly { readonly name: string; readonly sql: string 
       cost_micros bigint not null check (cost_micros >= 0),
       orders_milli bigint not null check (orders_milli >= 0),
       sales_micros bigint not null check (sales_micros >= 0),
-      -- The import that replaced this line, or its own import until that is finished.
+      -- The import that replaced this line. Lines of an unfinished import are left out by its status.
       hidden_by uuid
     );
     create index on facts (import_id);

@@ -1,3 +1,4 @@
+import { LIVE } from '../src/imports.ts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Db } from '../src/index.ts';
 import { addClient, importLines, line, signUp, start } from './helpers.ts';
@@ -96,7 +97,7 @@ describe('imports', () => {
   const fresh = async (): Promise<void> => void (ids = await addClient(v, `Shop ${++n}`));
   const live = async (): Promise<{ day: string; cost: number }[]> =>
     db.query(
-      `select day::text, sum(cost_micros)::bigint as cost from facts where client_id = $1 and hidden_by is null group by day order by day`,
+      `select day::text, sum(cost_micros)::bigint as cost from facts where client_id = $1 and ${LIVE} group by day order by day`,
       [ids.client],
     );
   const days = (from: number, to: number, cost: number): ReturnType<typeof line>[] =>

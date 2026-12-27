@@ -147,4 +147,11 @@ await save(`${DOCS}/review-phone.webp`, page);
 await save(`${LANDING}/review-phone.webp`, page, {
   clip: { x: 0, y: 96, width: 390, height: 560 },
 });
+
+// The picture other sites show when someone shares a link.
+await page.setViewportSize({ width: 1200, height: 630 });
+await page.goto(new URL('../', APP).href);
+await settle();
+await page.waitForTimeout(800);
+await page.screenshot({ path: 'apps/web/public/share.jpg', type: 'jpeg', quality: 86 });
 await browser.close();

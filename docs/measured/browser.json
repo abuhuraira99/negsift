@@ -1,0 +1,26 @@
+[
+  {
+    "name": "Open the sample for the first time, from this computer",
+    "value": "8.1 s"
+  },
+  {
+    "name": "Open it again",
+    "value": "2.4 s"
+  },
+  {
+    "name": "A decision shows on screen, slowest of 20",
+    "value": "32 ms"
+  },
+  {
+    "name": "Read and store 500,000 lines",
+    "value": "26.7 s"
+  },
+  {
+    "name": "Judge them and update the queue",
+    "value": "9.9 s"
+  },
+  {
+    "name": "Longest moment the page did not respond during the import",
+    "value": "27 ms"
+  }
+]

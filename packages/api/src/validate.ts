@@ -6,7 +6,17 @@ import { z } from 'zod';
 export const id = z.uuid();
 export const day = z.iso.date();
 const micros = z.int().min(0).max(9_000_000_000_000_000);
-const name = z.string().trim().min(1).max(500);
+// Control characters would break the keys and lines that names are joined into. A proper reader removes them.
+// eslint-disable-next-line no-control-regex
+const PLAIN = /^[^\u0000-\u001f\u007f]*$/;
+const text = (most: number): z.ZodString =>
+  z.string().max(most).regex(PLAIN, 'A name holds characters that are not text');
+const name = z
+  .string()
+  .trim()
+  .min(1)
+  .max(500)
+  .regex(PLAIN, 'A name holds characters that are not text');
 const matchType = z.enum(['exact', 'phrase', 'broad', 'auto', 'product', 'unknown']);
 const platform = z.enum(['amazon', 'walmart', 'google', 'microsoft']);
 const currency = z.string().regex(/^[A-Z]{3}$/, 'Use a three-letter currency code');
@@ -107,10 +117,10 @@ export const rows = z.object({
         fact: z.object({
           day,
           days: z.int().min(1).max(4000),
-          adProduct: z.string().max(80),
+          adProduct: text(80),
           campaign: name,
-          adGroup: z.string().max(500),
-          target: z.string().max(1000),
+          adGroup: text(500),
+          target: text(1000),
           matchType,
           term: name,
           impressions: micros,

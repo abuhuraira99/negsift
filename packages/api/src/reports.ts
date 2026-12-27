@@ -3,6 +3,7 @@ import type { AccountSummary, Goal, Platform, Totals, WatchItem } from '@negsift
 import { getAccounts, getSettings } from './analysis.ts';
 import type { Scope, Sql } from './db.ts';
 import { STATUS } from './decisions.ts';
+import { LIVE } from './imports.ts';
 import { ApiError, notFound } from './errors.ts';
 import { record } from './log.ts';
 import { getResults } from './results.ts';
@@ -77,13 +78,13 @@ export async function buildReport(
   }>(
     `select account_id, day >= $3 as now, sum(impressions)::bigint as impressions, sum(clicks)::bigint as clicks, sum(cost_micros)::bigint as cost,
        sum(orders_milli)::bigint as orders, sum(sales_micros)::bigint as sales
-     from facts where client_id = $1 and hidden_by is null and ((day >= $3 and day + days - 1 <= $4) or (day >= $2 and day + days - 1 < $3)) group by 1, 2`,
+     from facts where client_id = $1 and ${LIVE} and ((day >= $3 and day + days - 1 <= $4) or (day >= $2 and day + days - 1 < $3)) group by 1, 2`,
     [clientId, beforeFrom, from, to],
   );
   // A weekly row that starts before the period or ends after it can't be split, so it is left out and said so.
   const cut = await tx.query<{ account_id: string; cost: number }>(
     `select account_id, sum(cost_micros)::bigint as cost from facts
-     where client_id = $1 and hidden_by is null and day <= $3 and day + days - 1 >= $2 and not (day >= $2 and day + days - 1 <= $3) group by 1`,
+     where client_id = $1 and ${LIVE} and day <= $3 and day + days - 1 >= $2 and not (day >= $2 and day + days - 1 <= $3) group by 1`,
     [clientId, from, to],
   );
   const covered = await tx.query<{ account_id: string; first: string }>(
@@ -98,7 +99,7 @@ export async function buildReport(
     orders: number;
   }>(
     `select account_id, ($3::date - 6 - 7 * (($3::date - (day + days - 1)) / 7))::text as week, sum(cost_micros)::bigint as cost, sum(sales_micros)::bigint as sales, sum(orders_milli)::bigint as orders
-     from facts where client_id = $1 and hidden_by is null and days <= 7 and day >= $2 and day + days - 1 <= $3 group by 1, 2 order by 2`,
+     from facts where client_id = $1 and ${LIVE} and days <= 7 and day >= $2 and day + days - 1 <= $3 group by 1, 2 order by 2`,
     [clientId, addDays(to, -83), to],
   );
   const [run] = await tx.query<{ result: { accounts: AccountSummary[]; watch: WatchItem[] } }>(

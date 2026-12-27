@@ -619,7 +619,9 @@ class AccountAnalysis {
       const totals = sumTotals(places.map((p) => p.totals));
       const settled = places.reduce((s, p) => s + p.settled, 0);
       if (settled < PATTERN_MIN_CLICKS) continue;
-      if (Math.max(...terms.map((t) => t.totals.costMicros)) > 0.6 * totals.costMicros) continue;
+      // A loop, because a common word can be in more searches than a function takes arguments.
+      const largest = terms.reduce((most, t) => Math.max(most, t.totals.costMicros), 0);
+      if (largest > 0.6 * totals.costMicros) continue;
       const judgement = this.#judge(places, totals, settled, 'break-even', 'loses');
       if (!judgement || judgement.evidence.confidence < PATTERN_CONFIDENCE) continue;
       const sold = orders(totals);
@@ -788,7 +790,7 @@ class AccountAnalysis {
         },
       });
     }
-    this.suggestions.push(...found.values());
+    for (const s of found.values()) this.suggestions.push(s);
   }
 
   #weekly(micros: number): number {

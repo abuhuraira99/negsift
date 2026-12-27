@@ -518,6 +518,24 @@ describe('what an ads manager would send back', () => {
   });
 });
 
+describe('very large accounts', () => {
+  it('copes with one word that is in 200,000 different searches', () => {
+    const facts = function* (): Generator<Fact> {
+      yield* history();
+      for (let i = 0; i < 200_000; i++)
+        yield fact({
+          term: `lamp ${i}`,
+          clicks: 1,
+          costMicros: 500_000,
+          ordersMilli: 0,
+          salesMicros: 0,
+        });
+    };
+    const word = analyse(facts(), settings()).suggestions.find((s) => s.kind === 'block_phrase');
+    expect(word?.subject).toBe('lamp');
+  }, 60_000);
+});
+
 describe('separation', () => {
   it('never lets one account or currency change another', () => {
     const us = [

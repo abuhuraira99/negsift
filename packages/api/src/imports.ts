@@ -99,9 +99,11 @@ const openImport = async (
   return row;
 };
 
+/** Condition for lines that count: finished imports only, and not replaced by a newer file. */
+export const LIVE = `hidden_by is null and import_id in (select id from imports where status = 'ready')`;
+
 interface StoredRow extends ImportRow {
   readonly importId: string;
-  readonly hiddenBy?: string;
 }
 
 /** Column arrays instead of one parameter per value, which is several times faster and has no size limit. */
@@ -115,16 +117,15 @@ export async function insertFacts(
   if (rows.length === 0) return;
   const column = <T>(pick: (r: StoredRow) => T): T[] => rows.map(pick);
   await tx.query(
-    `insert into facts (agency_id, client_id, account_id, import_id, hidden_by, row, day, days, ad_product, campaign, ad_group, target,
+    `insert into facts (agency_id, client_id, account_id, import_id, row, day, days, ad_product, campaign, ad_group, target,
        match_type, term, impressions, clicks, cost_micros, orders_milli, sales_micros)
-     select $1::uuid, $2::uuid, $3::uuid, * from unnest($4::uuid[], $5::uuid[], $6::int[], $7::date[], $8::int[], $9::text[], $10::text[], $11::text[], $12::text[],
-       $13::text[], $14::text[], $15::bigint[], $16::bigint[], $17::bigint[], $18::bigint[], $19::bigint[])`,
+     select $1::uuid, $2::uuid, $3::uuid, * from unnest($4::uuid[], $5::int[], $6::date[], $7::int[], $8::text[], $9::text[], $10::text[], $11::text[],
+       $12::text[], $13::text[], $14::bigint[], $15::bigint[], $16::bigint[], $17::bigint[], $18::bigint[])`,
     [
       agencyId,
       clientId,
       accountId,
       column((r) => r.importId),
-      column((r) => r.hiddenBy ?? null),
       column((r) => r.row),
       column((r) => r.fact.day),
       column((r) => r.fact.days),
@@ -158,7 +159,7 @@ export async function addRows(
     scope.agencyId,
     clientId,
     account_id,
-    rows.map((r) => ({ ...r, importId, hiddenBy: importId })),
+    rows.map((r) => ({ ...r, importId })),
   );
   if (rejects.length > 0) {
     await tx.query(
@@ -275,11 +276,10 @@ export async function finishImport(
   const { from, to } = found;
 
   if (input.grain === 'period') {
-    await tx.query('update facts set day = $2, days = $3 where import_id = $1', [
-      importId,
-      from,
-      spanDays(from, to),
-    ]);
+    await tx.query(
+      'update facts set day = $2, days = $3 where import_id = $1 and (day <> $2 or days <> $3)',
+      [importId, from, spanDays(from, to)],
+    );
   }
   const earlier = (
     await tx.query<Earlier>(
@@ -315,7 +315,6 @@ export async function finishImport(
     );
   }
   for (const e of earlier) await hide(tx, e, { id: importId, from, to, products: found.products });
-  await tx.query('update facts set hidden_by = null where import_id = $1', [importId]);
   await tx.query(
     `update imports set status = 'ready', finished_seq = nextval('import_finish'), grain = $2, range_from = $3, range_to = $4, products = $5, rows = $6, accepted = $7, rejected = $8,
        cost_micros = $9, stated_cost_micros = $10, warnings = $11 where id = $1`,

@@ -62,6 +62,8 @@ export interface AppOptions {
   readonly address?: (c: Context) => string;
   /** Off when the API only serves one visitor in their own browser. */
   readonly limits?: boolean;
+  /** The most report lines the store can hold, when it has such a limit. */
+  readonly rowLimit?: number;
   readonly accounts?: boolean;
   readonly passwordIterations?: number;
   readonly onSampleProgress?: (done: number, total: number, label: string) => void;
@@ -394,16 +396,20 @@ export function createApp(options: AppOptions): Hono<Env> {
     return id.data;
   };
   /** A sample workspace on a public server needs no sign-up, so what it can store is limited. */
-  const roomInSample = async (tx: Sql, p: Person, adding: number): Promise<void> => {
-    if (!p.agency.is_sample || options.limits === false) return;
+  const checkRoom = async (tx: Sql, p: Person, adding: number): Promise<void> => {
+    const open = p.agency.is_sample && options.limits !== false;
+    const most = options.rowLimit ?? (open ? SAMPLE_ROWS : null);
+    if (most === null) return;
     const [now] = await tx.query<{ n: number }>(
       'select (select count(*) from facts) + (select count(*) from entities) + (select count(*) from import_rejects) as n',
     );
-    if (Number(now?.n ?? 0) + adding > SAMPLE_ROWS) {
+    if (Number(now?.n ?? 0) + adding > most) {
       throw new ApiError(
         422,
-        'sample_full',
-        'The sample workspace is full. Make an account to work with files this large.',
+        'full',
+        options.rowLimit
+          ? `This browser can hold about ${most.toLocaleString('en-US')} lines. Remove old imports, or use Chrome, Edge or Firefox in a normal window.`
+          : 'The sample workspace is full. Make an account to work with files this large.',
       );
     }
   };
@@ -600,7 +606,7 @@ export function createApp(options: AppOptions): Hono<Env> {
   app.post('/api/clients/:client/imports/:id/rows', (c) =>
     as(c, 'import', async (tx, p) => {
       const input = await body(c, check.rows);
-      await roomInSample(tx, p, input.rows.length + input.rejects.length);
+      await checkRoom(tx, p, input.rows.length + input.rejects.length);
       await addRows(tx, p, await clientOf(tx, c), idOf(c, 'The import'), input.rows, input.rejects);
       return c.json({ ok: true });
     }),
@@ -644,7 +650,7 @@ export function createApp(options: AppOptions): Hono<Env> {
     as(c, 'import', async (tx, p) => {
       const client = await clientOf(tx, c);
       const input = await body(c, check.setup);
-      await roomInSample(tx, p, input.entities.length);
+      await checkRoom(tx, p, input.entities.length);
       const made = await saveSetup(tx, p, client, input);
       await runAnalysis(tx, p, client);
       return c.json(made, 201);

@@ -101,10 +101,8 @@ async function run(name: string, file: Blob): Promise<string> {
   const judged = performance.now() - t2;
   if (accepted !== ROWS) throw new Error(`${name}: ${accepted} lines read, not ${ROWS}`);
   const row = `| ${name} | ${mb(file.size)} | ${seconds(looked)} | ${seconds(read)} | ${seconds(judged)} | ${mb(process.resourceUsage().maxRSS * 1024 - idle)} |`;
-  console.log(
-    row,
-    `${result.accounts[0]?.terms} searches, ${result.suggestions.length} suggestions`,
-  );
+  console.log(row);
+  console.error(`${result.accounts[0]?.terms} searches, ${result.suggestions.length} suggestions`);
   return row;
 }
 

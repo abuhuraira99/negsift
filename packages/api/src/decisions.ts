@@ -383,7 +383,7 @@ export async function sourceRows(
     `select i.file_name as file, f.row, f.day::text, f.days, f.campaign, f.ad_group as "adGroup", f.target, f.match_type as "matchType", f.term, f.impressions, f.clicks,
        f.cost_micros as "costMicros", f.orders_milli as "ordersMilli", f.sales_micros as "salesMicros", (count(*) over ())::int as total
      from facts f join imports i on i.id = f.import_id
-     where f.client_id = $1 and f.account_id = $2 and f.hidden_by is null and f.day >= $3 and f.day <= $4 and ${where}
+     where f.client_id = $1 and f.account_id = $2 and f.hidden_by is null and i.status = 'ready' and f.day >= $3 and f.day <= $4 and ${where}
      order by f.day desc, f.cost_micros desc limit ${limit}`,
     values,
   );

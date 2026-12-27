@@ -20,7 +20,7 @@ The API is a Hono app with no Node imports. The same code runs in a server proce
 flowchart LR
   subgraph browser["In the browser (the public sample)"]
     UI1[Screens] -- messages --> W1[API worker]
-    W1 --> PG1[(PGlite, stored in IndexedDB)]
+    W1 --> PG1[(PGlite, kept in private files)]
     UI1 -- file --> I1[Import worker]
     I1 -- batches of rows --> UI1
   end

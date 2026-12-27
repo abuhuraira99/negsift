@@ -21,6 +21,7 @@ import { AccountStructure } from '@negsift/formats';
 import type { Entity } from '@negsift/formats';
 import type { Scope, Sql } from './db.ts';
 import { notFound } from './errors.ts';
+import { LIVE } from './imports.ts';
 import type { AccountRow } from './imports.ts';
 
 /** Weeks of history a decision rests on. Older clicks say little about how a search sells now. */
@@ -41,22 +42,10 @@ export async function getSettings(
   return { name: row.name, settings: { ...DEFAULT_SETTINGS, ...row.settings } };
 }
 
-interface FactRow {
-  account_id: string;
-  day: string;
-  days: number;
-  ad_product: string;
-  campaign: string;
-  ad_group: string;
-  target: string;
-  match_type: MatchType;
-  term: string;
-  impressions: number;
-  clicks: number;
-  cost_micros: number;
-  orders_milli: number;
-  sales_micros: number;
-}
+/** The columns read for the analysis, joined into one text. One field a line reads several times faster than fourteen. */
+const FACT_COLUMNS =
+  'account_id, day, days, ad_product, campaign, ad_group, target, match_type, term, impressions, clicks, cost_micros, orders_milli, sales_micros';
+const SEPARATOR = '\u001f';
 
 export async function getAccounts(tx: Sql, clientId: string): Promise<AccountRow[]> {
   return tx.query<AccountRow>(
@@ -80,24 +69,33 @@ export async function eachFact(
   const byId = new Map(accounts.map((a) => [a.id, a]));
   await tx.query(
     `declare facts_cursor no scroll cursor for
-     select account_id, day::text, days, ad_product, campaign, ad_group, target, match_type, term, impressions, clicks, cost_micros, orders_milli, sales_micros
-     from facts where client_id = '${uuid(clientId)}' and hidden_by is null
+     select concat_ws(chr(31), ${FACT_COLUMNS}) as line from facts where client_id = '${uuid(clientId)}' and ${LIVE}
        ${options.accountId ? `and account_id = '${uuid(options.accountId)}'` : ''}
        ${options.from ? `and day >= '${isoDay(options.from)}'` : ''}`,
   );
   const googleMatch = new Map<string, MatchType>();
   for (;;) {
-    const rows = await tx.query<FactRow>(`fetch ${FETCH} from facts_cursor`);
-    for (const r of rows) {
-      const account = byId.get(r.account_id);
+    const rows = await tx.query<{ line: string }>(`fetch ${FETCH} from facts_cursor`);
+    for (const { line } of rows) {
+      const v = line.split(SEPARATOR);
+      const at = (n: number): string => v[n] ?? '';
+      const account = byId.get(at(0));
       if (!account) continue;
-      let matchType = r.match_type;
-      if (account.platform === 'google' && r.target !== '') {
+      const [campaign, adGroup, target] = [at(4), at(5), at(6)];
+      let matchType = at(7) as MatchType;
+      if (account.platform === 'google' && target !== '') {
         // Google's report shows how the search matched. The keyword's own type comes from the account setup.
-        const key = joinKey(r.account_id, r.campaign, r.ad_group, r.target, r.match_type);
+        const key = joinKey(account.id, campaign, adGroup, target, matchType);
         let own = googleMatch.get(key);
         if (own === undefined) {
-          own = ownMatchType(options.structures?.get(r.account_id), r) ?? r.match_type;
+          own =
+            ownMatchType(
+              options.structures?.get(account.id),
+              campaign,
+              adGroup,
+              target,
+              matchType,
+            ) ?? matchType;
           googleMatch.set(key, own);
         }
         matchType = own;
@@ -106,19 +104,19 @@ export async function eachFact(
         platform: account.platform,
         account: account.id,
         currency: account.currency,
-        adProduct: r.ad_product,
-        day: r.day,
-        days: r.days,
-        campaign: r.campaign,
-        adGroup: r.ad_group,
-        target: r.target,
+        day: at(1),
+        days: Number(at(2)),
+        adProduct: at(3),
+        campaign,
+        adGroup,
+        target,
         matchType,
-        term: r.term,
-        impressions: r.impressions,
-        clicks: r.clicks,
-        costMicros: r.cost_micros,
-        ordersMilli: r.orders_milli,
-        salesMicros: r.sales_micros,
+        term: at(8),
+        impressions: Number(at(9)),
+        clicks: Number(at(10)),
+        costMicros: Number(at(11)),
+        ordersMilli: Number(at(12)),
+        salesMicros: Number(at(13)),
       });
     }
     if (rows.length < FETCH) break;
@@ -135,16 +133,22 @@ const isoDay = (text: string): string => {
   return text;
 };
 
-function ownMatchType(structure: AccountStructure | undefined, r: FactRow): MatchType | null {
+function ownMatchType(
+  structure: AccountStructure | undefined,
+  campaign: string,
+  adGroup: string,
+  target: string,
+  reported: MatchType,
+): MatchType | null {
   if (!structure) return null;
   const found = (['exact', 'phrase', 'broad'] as const).filter((m) =>
-    structure.target(r.campaign, r.ad_group, r.target, m),
+    structure.target(campaign, adGroup, target, m),
   );
   // The same text can be a keyword under several match types. Then the report's own wording decides.
   return found.length === 1
     ? (found[0] ?? null)
-    : found.includes(r.match_type as 'exact')
-      ? r.match_type
+    : found.includes(reported as 'exact')
+      ? reported
       : null;
 }
 
