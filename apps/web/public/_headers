@@ -6,3 +6,7 @@
 
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
+
+# Cloudflare only compresses types it knows. This file is a third of its size when compressed.
+/assets/*.data
+  Content-Type: application/wasm
