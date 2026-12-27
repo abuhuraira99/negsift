@@ -324,6 +324,8 @@ export const isTyping = (target: EventTarget | null): boolean =>
 
 export function useFocusOnMount<T extends HTMLElement>(): RefObject<T | null> {
   const ref = useRef<T>(null);
-  useEffect(() => ref.current?.focus(), []);
+  useEffect(() => {
+    ref.current?.focus();
+  }, []);
   return ref;
 }

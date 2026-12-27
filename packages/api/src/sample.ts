@@ -21,7 +21,7 @@ import { insertFacts, saveSetup } from './imports.ts';
 import { createReport, updateReport } from './reports.ts';
 import { newToken } from './security.ts';
 
-const SEED = 'studio';
+const SEED = 'window';
 const WEEKS_BEFORE = 8;
 const WEEKS_AFTER = 2;
 

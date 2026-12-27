@@ -1,4 +1,4 @@
-import { addDays, emptyTotals, spanDays } from '@negsift/engine';
+import { addDays, emptyTotals, formatDay, spanDays } from '@negsift/engine';
 import type { AccountSummary, Goal, Platform, Totals, WatchItem } from '@negsift/engine';
 import { getAccounts, getSettings } from './analysis.ts';
 import type { Scope, Sql } from './db.ts';
@@ -91,7 +91,7 @@ export async function buildReport(
     [clientId, addDays(to, -83), to],
   );
   const [run] = await tx.query<{ result: { accounts: AccountSummary[]; watch: WatchItem[] } }>(
-    'select result from runs where client_id = $1 order by created_at desc limit 1',
+    'select result from runs where client_id = $1 order by seq desc limit 1',
     [clientId],
   );
   const [pending] = await tx.query<{ n: number }>(
@@ -179,7 +179,7 @@ export async function createReport(
     {
       clientId,
       type: 'report',
-      summary: `Started a client report for ${from} to ${to}`,
+      summary: `Started a client report for ${formatDay(from)} to ${formatDay(to)}`,
       detail: { reportId: row.id },
     },
   ]);

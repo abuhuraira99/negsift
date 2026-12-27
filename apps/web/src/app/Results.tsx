@@ -36,7 +36,11 @@ export default function Results({ client }: { client: Client }): ReactNode {
           }
           const sums = stopped(results);
           const still = results.filter((r) => r.outcome === 'still_spending' && !r.undone);
-          const shown = results.filter((r) => filter === 'all' || r.outcome === filter);
+          const shown = results
+            .filter((r) => filter === 'all' || r.outcome === filter)
+            .sort(
+              (a, b) => Number(b.action.type === 'negative') - Number(a.action.type === 'negative'),
+            );
           const kinds = [...new Set(results.map((r) => r.outcome))];
           return (
             <>
@@ -118,7 +122,9 @@ function Row({ r, client }: { r: Result; client: Client }): ReactNode {
       <div>
         <h3>{r.subject}</h3>
         <p>
-          {what}, {formatDay(r.uploadedOn, false)}, {r.account}
+          {what}
+          {a.type === 'bid' ? ` in ${a.campaign}` : ''}, {formatDay(r.uploadedOn, false)},{' '}
+          {r.account}
           {r.undone ? '. Undone since' : ''}
         </p>
         <p className="soft" style={{ marginTop: '0.25rem' }}>

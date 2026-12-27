@@ -134,9 +134,8 @@ function Sheet({ client, saved, me }: { client: Client; saved: Saved; me: Me }):
           <section className="ticket report-ticket">
             {sums.map((s) => (
               <p key={s.currency}>
-                We stopped ads on searches that were costing{' '}
-                <b>{cash(s.before, s.currency)} a week</b>. They have cost{' '}
-                {cash(s.after, s.currency)} a week since.
+                We cut off searches that were losing <b>{cash(s.before, s.currency)} a week</b>. In
+                those places they have cost {cash(s.after, s.currency)} a week since.
               </p>
             ))}
           </section>
@@ -370,7 +369,7 @@ function Changes({
                 <b>{r.subject}</b>
                 <div className="soft">
                   {r.action.type === 'bid' && r.action.fromMicros !== null
-                    ? `Bid ${cash(r.action.fromMicros, r.currency)} to ${cash(r.action.toMicros, r.currency)}. `
+                    ? `Bid ${cash(r.action.fromMicros, r.currency)} to ${cash(r.action.toMicros, r.currency)} in ${r.action.campaign}. `
                     : ''}
                   {r.reason}
                 </div>

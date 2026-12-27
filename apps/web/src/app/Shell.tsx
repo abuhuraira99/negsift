@@ -58,6 +58,18 @@ export function Shell({
       : 'Clients · Negsift';
   }, [client, current]);
 
+  // On a phone the pages scroll sideways, so the current one is brought into view.
+  useEffect(() => {
+    document
+      .querySelector('.header nav [aria-current]')
+      ?.scrollIntoView({ inline: 'center', block: 'nearest' });
+  }, [path]);
+  const switchTheme = (): void => {
+    const next = dark ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    localStorage.setItem('negsift-theme', next);
+    setDark(!dark);
+  };
   const signOut = async (): Promise<void> => {
     await api.post('/auth/logout');
     queries.clear();
@@ -132,18 +144,17 @@ export function Shell({
           </nav>
         )}
         <span className="push" />
-        {person?.sample && <span className="sample-tag">Sample data</span>}
+        {person?.sample && (
+          <span className="sample-tag">
+            Sample<span className="hide-small"> data</span>
+          </span>
+        )}
         <button
           type="button"
-          className="hit"
+          className="hit theme"
           aria-label={dark ? 'Use the light theme' : 'Use the dark theme'}
           title={dark ? 'Light theme' : 'Dark theme'}
-          onClick={() => {
-            const next = dark ? 'light' : 'dark';
-            document.documentElement.dataset.theme = next;
-            localStorage.setItem('negsift-theme', next);
-            setDark(!dark);
-          }}
+          onClick={switchTheme}
         >
           {dark ? <Sun size={19} aria-hidden /> : <Moon size={19} aria-hidden />}
         </button>
@@ -190,6 +201,9 @@ export function Shell({
                     Agency and team
                   </Link>
                 )}
+                <button type="button" onClick={() => (close(), switchTheme())}>
+                  {dark ? 'Light theme' : 'Dark theme'}
+                </button>
                 <button type="button" onClick={() => (close(), void signOut())}>
                   {person.sample ? 'Leave the sample' : 'Sign out'}
                 </button>

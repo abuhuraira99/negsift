@@ -39,7 +39,7 @@ const HEADER = 'x-session';
 
 async function open(): Promise<ReturnType<typeof createApp>> {
   await claim();
-  const lite = await PGlite.create(STORE, { relaxedDurability: true });
+  const lite = await PGlite.create(STORE);
   const db: Db = pgliteDb(lite as unknown as Parameters<typeof pgliteDb>[0]);
   await migrate(db);
   return createApp({

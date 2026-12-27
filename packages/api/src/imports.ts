@@ -1,4 +1,4 @@
-import { addDays, spanDays } from '@negsift/engine';
+import { addDays, formatDay, spanDays } from '@negsift/engine';
 import type { Fact, Platform } from '@negsift/engine';
 import type { Entity } from '@negsift/formats';
 import type { Scope, Sql } from './db.ts';
@@ -52,7 +52,7 @@ export async function beginImport(
     throw new ApiError(
       409,
       'duplicate',
-      `This exact file was already imported on ${same.at} as "${same.file_name}".`,
+      `This exact file was already imported on ${formatDay(same.at)} as "${same.file_name}".`,
     );
   }
   // Leftovers of an import that never finished, for instance because the page was closed.
@@ -260,7 +260,7 @@ export async function finishImport(
     throw new ApiError(
       409,
       'partial_overlap',
-      `"${partly[0]?.file_name}" covers ${partly[0]?.from} to ${partly[0]?.to} as one total, which overlaps this file in part. Keeping both would count some days twice.`,
+      `"${partly[0]?.file_name}" covers ${formatDay(partly[0]?.from ?? '')} to ${formatDay(partly[0]?.to ?? '')} as one total, which overlaps this file in part. Keeping both would count some days twice.`,
       { files: partly.map((p) => ({ fileName: p.file_name, from: p.from, to: p.to })) },
     );
   }
@@ -304,7 +304,7 @@ export async function finishImport(
     {
       clientId,
       type: 'import',
-      summary: `Imported "${row?.file_name}", ${found.accepted.toLocaleString('en-US')} lines from ${from} to ${to}`,
+      summary: `Imported "${row?.file_name}", ${found.accepted.toLocaleString('en-US')} lines from ${formatDay(from)} to ${formatDay(to)}`,
       detail: { importId, rejected: found.rejected, replaced: replaced.map((r) => r.fileName) },
     },
   ]);

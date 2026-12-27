@@ -186,6 +186,7 @@ export const MIGRATIONS: readonly { readonly name: string; readonly sql: string 
     create index on entities (account_id);
     create table runs (
       id uuid primary key default gen_random_uuid(),
+      seq bigint generated always as identity,
       agency_id uuid not null,
       client_id uuid not null,
       created_at timestamptz not null default now(),
@@ -194,7 +195,7 @@ export const MIGRATIONS: readonly { readonly name: string; readonly sql: string 
       result jsonb not null,
       foreign key (agency_id, client_id) references clients (agency_id, id) on delete cascade
     );
-    create index on runs (client_id, created_at desc);
+    create index on runs (client_id, seq desc);
     create table suggestions (
       id uuid primary key default gen_random_uuid(),
       agency_id uuid not null,

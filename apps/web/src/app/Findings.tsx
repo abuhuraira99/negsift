@@ -71,11 +71,11 @@ function Watch({ client, data }: { client: Client; data: Data }): ReactNode {
               <th scope="col" className="num">
                 Clicks
               </th>
-              <th scope="col" className="num">
+              <th scope="col" className="num hide-small">
                 Orders
               </th>
               <th scope="col" className="num">
-                More clicks to decide
+                Clicks to go
               </th>
             </tr>
           </thead>
@@ -86,10 +86,10 @@ function Watch({ client, data }: { client: Client; data: Data }): ReactNode {
                 <td className="soft hide-small">{label(client, w.account)}</td>
                 <td className="num strong">{cash(w.totals.costMicros, w.currency)}</td>
                 <td className="num">{count(w.totals.clicks)}</td>
-                <td className="num">{orderCount(w.totals)}</td>
+                <td className="num hide-small">{orderCount(w.totals)}</td>
                 <td className="num">
                   {w.clicksToDecide === null
-                    ? 'It sells, but at a loss so far'
+                    ? 'Sells at a loss'
                     : `About ${count(w.clicksToDecide)}`}
                 </td>
               </tr>

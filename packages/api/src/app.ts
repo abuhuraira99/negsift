@@ -89,6 +89,7 @@ export function createApp(options: AppOptions): Hono<Env> {
 
   app.use(
     secureHeaders({
+      strictTransportSecurity: false,
       crossOriginResourcePolicy: 'same-origin',
       referrerPolicy: 'same-origin',
       xFrameOptions: 'DENY',
@@ -430,7 +431,7 @@ export function createApp(options: AppOptions): Hono<Env> {
            (select coalesce(jsonb_agg(jsonb_build_object('currency', currency, 'micros', micros)), '[]') from
               (select a.currency, sum(s.weekly_micros)::bigint as micros from suggestions s join accounts a on a.id = s.account_id
                where s.client_id = c.id and s.status in ('open', 'recommended') and s.kind in ('block', 'block_phrase', 'compete') group by a.currency) w) as waste,
-           (select jsonb_build_object('accounts', r.result->'accounts', 'drift', r.result->'drift', 'at', r.created_at) from runs r where r.client_id = c.id order by r.created_at desc limit 1) as run
+           (select jsonb_build_object('accounts', r.result->'accounts', 'drift', r.result->'drift', 'at', r.created_at) from runs r where r.client_id = c.id order by r.seq desc limit 1) as run
          from clients c where archived_at is null order by lower(c.name)`,
       );
       if (can(p.role, 'read')) return c.json({ clients: rows });
@@ -660,7 +661,7 @@ export function createApp(options: AppOptions): Hono<Env> {
   app.get('/api/clients/:client/findings', (c) =>
     as(c, 'read', async (tx) => {
       const [run] = await tx.query<{ result: Record<string, unknown>; at: string }>(
-        'select result, created_at as at from runs where client_id = $1 order by created_at desc limit 1',
+        'select result, created_at as at from runs where client_id = $1 order by seq desc limit 1',
         [await clientOf(tx, c)],
       );
       return c.json(

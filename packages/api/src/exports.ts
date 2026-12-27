@@ -1,3 +1,4 @@
+import { formatDay } from '@negsift/engine';
 import type { Action } from '@negsift/engine';
 import { EXPORTERS, UNDO_CREATES } from '@negsift/formats';
 import type { ExportFile, ExportResult } from '@negsift/formats';
@@ -183,7 +184,7 @@ export async function markUploaded(
     throw new ApiError(
       409,
       'uploaded',
-      `This file is already marked as uploaded on ${row.uploaded_on}.`,
+      `This file is already marked as uploaded on ${formatDay(row.uploaded_on)}.`,
     );
   await tx.query('update exports set uploaded_on = $3 where client_id = $1 and id = $2', [
     clientId,
@@ -206,7 +207,7 @@ export async function markUploaded(
     {
       clientId,
       type: 'uploaded',
-      summary: `Marked ${row.kind === 'undo' ? 'the undo file' : 'the file'} as uploaded on ${on}`,
+      summary: `Marked ${row.kind === 'undo' ? 'the undo file' : 'the file'} as uploaded on ${formatDay(on)}`,
       detail: { exportId: id },
     },
   ]);

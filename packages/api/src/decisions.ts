@@ -1,4 +1,4 @@
-import { formatMoney, money, negativeBlocks, normaliseTerm } from '@negsift/engine';
+import { formatDay, formatMoney, money, negativeBlocks, normaliseTerm } from '@negsift/engine';
 import type { Action, Suggestion } from '@negsift/engine';
 import { getSettings } from './analysis.ts';
 import type { Scope, Sql } from './db.ts';
@@ -138,7 +138,7 @@ export async function decide(
         decision.type === 'reject' && decision.reason
           ? `: ${decision.reason}`
           : decision.type === 'snooze'
-            ? ` until ${decision.until}`
+            ? ` until ${formatDay(decision.until)}`
             : '';
       return {
         clientId,

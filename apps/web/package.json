@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build"
+    "build": "vite build",
+    "build:server": "vite build --mode server",
+    "preview": "vite preview"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "^6.0.1",
@@ -15,6 +17,7 @@
     "lucide-react": "^1.96.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "wouter": "^3.13.0"
+    "wouter": "^3.13.0",
+    "@hono/node-server": "^2.2.0"
   }
 }

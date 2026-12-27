@@ -12,11 +12,17 @@
     "apps/*"
   ],
   "scripts": {
+    "dev": "npm run dev -w @negsift/web",
+    "build": "npm run build -w @negsift/web",
+    "start": "npm run build:server -w @negsift/web && node --env-file-if-exists=.env apps/web/server.ts",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "check": "npm run lint && npm run typecheck && npm test"
+    "test:browser": "playwright test",
+    "check": "npm run lint && npm run typecheck && npm test",
+    "accuracy": "node scripts/accuracy.ts",
+    "speed": "node scripts/speed.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
@@ -43,5 +49,7 @@
       "uuid": "^11.1.1",
       "unzipper": "^0.12.3"
     }
-  }
+  },
+  "license": "AGPL-3.0-only",
+  "author": "Abu Huraira"
 }

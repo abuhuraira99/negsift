@@ -288,7 +288,7 @@ export async function runAnalysis(
     ],
   );
   await tx.query(
-    'delete from runs where client_id = $1 and id not in (select id from runs where client_id = $1 order by created_at desc limit 20)',
+    'delete from runs where client_id = $1 and id not in (select id from runs where client_id = $1 order by seq desc limit 20)',
     [clientId],
   );
   return result;

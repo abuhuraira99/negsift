@@ -49,6 +49,14 @@ export default function Uploads({ client, me }: { client: Client; me: Me }): Rea
           </p>
         </div>
       </div>
+      {(client.counts.approved ?? 0) === 0 && (
+        <div className="row">
+          <p>Nothing is approved and waiting right now.</p>
+          <Link href={`/c/${client.id}`} className="btn small">
+            Go to the queue
+          </Link>
+        </div>
+      )}
       {client.accounts.map((a) => (
         <Ready key={a.id} client={client} account={a} may={may} />
       ))}

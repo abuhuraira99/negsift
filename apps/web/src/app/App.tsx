@@ -47,7 +47,9 @@ export function App(): ReactNode {
 function SignedIn({ me }: { me: Me }): ReactNode {
   const clients = useClients();
   const [path] = useLocation();
-  useEffect(() => window.scrollTo(0, 0), [path]);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [path]);
   const reader = me.person?.role === 'client';
   const page = (id: string, render: (client: Client) => ReactNode): ReactNode => (
     <Loaded query={clients}>

@@ -1,5 +1,5 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { Keyboard, LayoutList, Table2, X } from 'lucide-react';
+import { ArrowDown, Keyboard, LayoutList, Table2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link } from 'wouter';
@@ -28,7 +28,22 @@ import { actionOf, doing, Lines, Reject, Ticket } from './Ticket.tsx';
 import { useQueue } from './useQueue.ts';
 
 type Filter = SuggestionKind | 'all' | 'ready' | 'recommended';
+type Sort = 'waste' | 'subject' | 'kind' | 'clicks' | 'orders' | 'weekly' | 'sure';
 type Open = 'reject' | 'snooze' | 'edit' | 'lines' | 'keys' | null;
+
+const WASTE: ReadonlySet<string> = new Set(['block', 'block_phrase', 'compete']);
+const byMoney = (a: QueueRow, b: QueueRow): number => b.weekly_micros - a.weekly_micros;
+const COMPARE: Record<Sort, (a: QueueRow, b: QueueRow) => number> = {
+  // Money being lost comes before money that could be moved around.
+  waste: (a, b) => Number(WASTE.has(b.kind)) - Number(WASTE.has(a.kind)) || byMoney(a, b),
+  subject: (a, b) => a.subject.localeCompare(b.subject),
+  kind: (a, b) =>
+    KIND_ORDER.indexOf(a.data.kind) - KIND_ORDER.indexOf(b.data.kind) || byMoney(a, b),
+  clicks: (a, b) => b.data.evidence.totals.clicks - a.data.evidence.totals.clicks,
+  orders: (a, b) => b.data.evidence.totals.ordersMilli - a.data.evidence.totals.ordersMilli,
+  weekly: byMoney,
+  sure: (a, b) => b.confidence - a.confidence || byMoney(a, b),
+};
 
 const TABS = [
   ['queue', 'To review'],
@@ -85,10 +100,11 @@ function Desk({
 >): ReactNode {
   const approver = canApprove(me);
   const toast = useToast();
-  const phone = useMedia('(max-width: 760px)');
+  const phone = useMedia('(max-width: 860px)');
   const [filter, setFilter] = useState<Filter>('all');
   const [account, setAccount] = useState('');
   const [search, setSearch] = useState('');
+  const [sort, setSort] = useState<Sort>('waste');
   const [cursor, setCursor] = useState<string | null>(null);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [table, setTable] = useState(() => localStorage.getItem('negsift-view') === 'table');
@@ -116,8 +132,8 @@ function Desk({
     [],
   );
   const shown = useMemo(
-    () => inAccount.filter((r) => matches(r, filter)),
-    [inAccount, filter, matches],
+    () => inAccount.filter((r) => matches(r, filter)).sort(COMPARE[sort]),
+    [inAccount, filter, matches, sort],
   );
 
   // When a decided row leaves, the cursor keeps its place in the list and the next one slides in under it.
@@ -261,171 +277,179 @@ function Desk({
   const allPicked = shown.length > 0 && shown.every((r) => picked.has(r.id));
 
   return (
-    <div className={`review${table ? ' as-table' : ''}`} data-open={reading || undefined}>
-      <section className="pane list" aria-label="Suggestions">
-        <div className="filters">
-          <ReviewTabs client={client} tab="queue" />
-          <div className="kinds" role="group" aria-label="Show">
-            {filters.map((f) => {
-              const n = inAccount.filter((r) => matches(r, f)).length;
-              return n === 0 && f !== 'all' ? null : (
-                <button
-                  key={f}
-                  type="button"
-                  aria-pressed={filter === f}
-                  onClick={() => (setFilter(f), setPicked(new Set()))}
-                >
-                  {names[f]} <span>{n}</span>
-                </button>
-              );
-            })}
-          </div>
-          <div className="find">
-            <input
-              ref={find}
-              className="input"
-              type="search"
-              placeholder="Find a search"
-              aria-label="Find a search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            <span className="row" style={{ gap: 2, flexWrap: 'nowrap' }}>
-              <button
-                type="button"
-                className="hit hide-small"
-                onClick={() => showTable(!table)}
-                title={table ? 'One at a time (T)' : 'Everything in a table (T)'}
-                aria-label={table ? 'Show one at a time' : 'Show everything in a table'}
-              >
-                {table ? <LayoutList size={19} aria-hidden /> : <Table2 size={19} aria-hidden />}
-              </button>
-              <button
-                type="button"
-                className="hit hide-small"
-                onClick={() => setOpen('keys')}
-                title="Keyboard (?)"
-                aria-label="Keyboard shortcuts"
-              >
-                <Keyboard size={19} aria-hidden />
-              </button>
-            </span>
-          </div>
-          {client.accounts.length > 1 && (
-            <select
-              className="input"
-              style={{ minHeight: 36, paddingBlock: '0.3rem' }}
-              aria-label="Ad account"
-              value={account}
-              onChange={(e) => setAccount(e.target.value)}
-            >
-              <option value="">All ad accounts</option>
-              {client.accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.label}
-                </option>
-              ))}
-            </select>
-          )}
-        </div>
-        {shown.length === 0 ? (
-          <Nothing
-            client={client}
-            filtered={todo.length > 0}
-            approved={approved.length}
-            clear={() => (setFilter('all'), setSearch(''), setAccount(''))}
-          />
-        ) : (
-          <Rows
-            rows={shown}
-            client={client}
-            table={table}
-            index={index}
-            picked={picked}
-            onToggle={toggle}
-            onPick={(id) => (goTo(id), setReading(true))}
-            onOpen={(id) => (goTo(id), showTable(false))}
-          />
-        )}
-        {(picked.size > 0 || table || filter === 'ready') && shown.length > 0 && (
-          <div className="selected-bar">
-            <label className="check">
+    <div className="desk" data-open={reading || undefined}>
+      <ReviewTabs client={client} tab="queue" />
+      <div className={`review${table ? ' as-table' : ''}`} data-open={reading || undefined}>
+        <section className="pane list" aria-label="Suggestions">
+          <div className="filters">
+            <div className="kinds" role="group" aria-label="Show">
+              {filters.map((f) => {
+                const n = inAccount.filter((r) => matches(r, f)).length;
+                return n === 0 && f !== 'all' ? null : (
+                  <button
+                    key={f}
+                    type="button"
+                    aria-pressed={filter === f}
+                    onClick={() => (setFilter(f), setPicked(new Set()))}
+                  >
+                    {names[f]} <span>{n}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="find">
               <input
-                type="checkbox"
-                checked={allPicked}
-                onChange={() => setPicked(allPicked ? new Set() : new Set(shown.map((r) => r.id)))}
+                ref={find}
+                className="input"
+                type="search"
+                placeholder="Find a search"
+                aria-label="Find a search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
               />
-              <span>{picked.size > 0 ? `${picked.size} picked` : `Pick all ${shown.length}`}</span>
-            </label>
-            <span className="push" />
-            <Button small kind="main" disabled={targets.length === 0} onClick={yes}>
-              {approver ? 'Approve' : 'Recommend'}
-              {picked.size > 1 ? ` ${picked.size}` : ''}
-            </Button>
-            <Button small disabled={targets.length === 0} onClick={() => setOpen('reject')}>
-              Reject
-            </Button>
-            <Button small disabled={targets.length === 0} onClick={() => setOpen('snooze')}>
-              Later
-            </Button>
+              <span className="row" style={{ gap: 2, flexWrap: 'nowrap' }}>
+                <button
+                  type="button"
+                  className="hit hide-small"
+                  onClick={() => showTable(!table)}
+                  title={table ? 'One at a time (T)' : 'Everything in a table (T)'}
+                  aria-label={table ? 'Show one at a time' : 'Show everything in a table'}
+                >
+                  {table ? <LayoutList size={19} aria-hidden /> : <Table2 size={19} aria-hidden />}
+                </button>
+                <button
+                  type="button"
+                  className="hit hide-small"
+                  onClick={() => setOpen('keys')}
+                  title="Keyboard (?)"
+                  aria-label="Keyboard shortcuts"
+                >
+                  <Keyboard size={19} aria-hidden />
+                </button>
+              </span>
+            </div>
+            {client.accounts.length > 1 && (
+              <select
+                className="input"
+                style={{ minHeight: 36, paddingBlock: '0.3rem' }}
+                aria-label="Ad account"
+                value={account}
+                onChange={(e) => setAccount(e.target.value)}
+              >
+                <option value="">All ad accounts</option>
+                {client.accounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.label}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
-        )}
-      </section>
-      {!table && (
-        <section className="pane main" aria-label="The suggestion">
-          {row && (
-            <Ticket
-              key={row.id}
-              row={row}
-              account={client.accounts.find((a) => a.id === row.account_id)}
-              settings={client.settings}
-              approver={approver}
-              onAct={act}
-              onBack={() => setReading(false)}
-              clientId={client.id}
+          {shown.length === 0 ? (
+            <Nothing
+              client={client}
+              filtered={todo.length > 0}
+              approved={approved.length}
+              clear={() => (setFilter('all'), setSearch(''), setAccount(''))}
             />
+          ) : (
+            <Rows
+              rows={shown}
+              client={client}
+              table={table}
+              sort={sort}
+              onSort={setSort}
+              index={index}
+              picked={picked}
+              onToggle={toggle}
+              onPick={(id) => (goTo(id), setReading(true))}
+              onOpen={(id) => (goTo(id), showTable(false))}
+            />
+          )}
+          {(picked.size > 0 || table || filter === 'ready') && shown.length > 0 && (
+            <div className="selected-bar">
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={allPicked}
+                  onChange={() =>
+                    setPicked(allPicked ? new Set() : new Set(shown.map((r) => r.id)))
+                  }
+                />
+                <span>
+                  {picked.size > 0 ? `${picked.size} picked` : `Pick all ${shown.length}`}
+                </span>
+              </label>
+              <span className="push" />
+              <Button small kind="main" disabled={targets.length === 0} onClick={yes}>
+                {approver ? 'Approve' : 'Recommend'}
+                {picked.size > 1 ? ` ${picked.size}` : ''}
+              </Button>
+              <Button small disabled={targets.length === 0} onClick={() => setOpen('reject')}>
+                Reject
+              </Button>
+              <Button small disabled={targets.length === 0} onClick={() => setOpen('snooze')}>
+                Later
+              </Button>
+            </div>
           )}
         </section>
-      )}
-      <Receipt
-        client={client}
-        approver={approver}
-        approved={approved}
-        onRemove={(id) => decide([id], { type: 'reopen' })}
-      />
-      {open === 'reject' && (
-        <Reject
-          count={targets.length}
-          onClose={() => setOpen(null)}
-          onDone={(reason) => {
-            const ids = targets.map((r) => r.id);
-            decide(ids, { type: 'reject', reason });
-            finish(ids);
-          }}
+        {!table && (
+          <section className="pane main" aria-label="The suggestion">
+            {row && (
+              <Ticket
+                key={row.id}
+                row={row}
+                account={client.accounts.find((a) => a.id === row.account_id)}
+                settings={client.settings}
+                approver={approver}
+                onAct={act}
+                onBack={() => setReading(false)}
+                clientId={client.id}
+              />
+            )}
+          </section>
+        )}
+        <Receipt
+          client={client}
+          approver={approver}
+          approved={approved}
+          onRemove={(id) => decide([id], { type: 'reopen' })}
         />
-      )}
-      {open === 'snooze' && (
-        <Snooze
-          onClose={() => setOpen(null)}
-          onDone={(until) => {
-            const ids = targets.map((r) => r.id);
-            decide(ids, { type: 'snooze', until });
-            finish(ids);
-          }}
-        />
-      )}
-      {open === 'edit' && row && (
-        <Edit
-          row={row}
-          homes={homes}
-          onClose={() => setOpen(null)}
-          onSave={(action) => edit(row.id, action)}
-        />
-      )}
-      {open === 'lines' && row && (
-        <Lines clientId={client.id} row={row} onClose={() => setOpen(null)} />
-      )}
-      {open === 'keys' && <Keys approver={approver} onClose={() => setOpen(null)} />}
+        {open === 'reject' && (
+          <Reject
+            count={targets.length}
+            onClose={() => setOpen(null)}
+            onDone={(reason) => {
+              const ids = targets.map((r) => r.id);
+              decide(ids, { type: 'reject', reason });
+              finish(ids);
+            }}
+          />
+        )}
+        {open === 'snooze' && (
+          <Snooze
+            onClose={() => setOpen(null)}
+            onDone={(until) => {
+              const ids = targets.map((r) => r.id);
+              decide(ids, { type: 'snooze', until });
+              finish(ids);
+            }}
+          />
+        )}
+        {open === 'edit' && row && (
+          <Edit
+            row={row}
+            homes={homes}
+            onClose={() => setOpen(null)}
+            onSave={(action) => edit(row.id, action)}
+          />
+        )}
+        {open === 'lines' && row && (
+          <Lines clientId={client.id} row={row} onClose={() => setOpen(null)} />
+        )}
+        {open === 'keys' && <Keys approver={approver} onClose={() => setOpen(null)} />}
+      </div>
     </div>
   );
 }
@@ -434,12 +458,16 @@ function Rows({
   rows,
   client,
   table,
+  sort,
+  onSort,
   index,
   picked,
   onToggle,
   onPick,
   onOpen,
 }: {
+  sort: Sort;
+  onSort: (s: Sort) => void;
   rows: readonly QueueRow[];
   client: Client;
   table: boolean;
@@ -459,18 +487,32 @@ function Rows({
     overscan: 12,
     scrollPaddingStart: table ? 40 : 0,
   });
-  useEffect(() => list.measure(), [size, list]);
+  useEffect(() => {
+    list.measure();
+  }, [size, list]);
   useEffect(() => {
     if (index >= 0) list.scrollToIndex(index, { align: 'auto' });
   }, [index, list]);
   const labels = new Map(client.accounts.map((a) => [a.id, a.label]));
   const goal = client.settings.goal;
+  const head = (key: Sort, name: string): ReactNode => (
+    <button
+      type="button"
+      className="sort"
+      data-on={sort === key}
+      onClick={() => onSort(sort === key ? 'waste' : key)}
+      title={sort === key ? 'Back to waste first' : `Sort by ${name.toLowerCase()}`}
+    >
+      {name}
+      {sort === key && <ArrowDown size={14} aria-hidden />}
+    </button>
+  );
   return (
     <div
       ref={box}
       className="queue"
       role="grid"
-      aria-label="Suggestions, most money first"
+      aria-label="Suggestions"
       aria-rowcount={rows.length}
       aria-activedescendant={rows[index] ? `row-${rows[index].id}` : undefined}
       tabIndex={0}
@@ -480,23 +522,25 @@ function Rows({
           <span role="columnheader">
             <span className="sr">Pick</span>
           </span>
-          <span role="columnheader">Search or keyword</span>
-          <span role="columnheader">Suggestion</span>
+          <span role="columnheader" aria-sort={sort === 'subject' ? 'ascending' : undefined}>
+            {head('subject', 'Search or keyword')}
+          </span>
+          <span role="columnheader">{head('kind', 'Suggestion')}</span>
           <span role="columnheader">Account</span>
           <span role="columnheader" className="num">
-            Clicks
+            {head('clicks', 'Clicks')}
           </span>
           <span role="columnheader" className="num">
-            Orders
+            {head('orders', 'Orders')}
           </span>
           <span role="columnheader" className="num">
             {efficiencyName(goal)}
           </span>
           <span role="columnheader" className="num">
-            A week
+            {head('weekly', 'A week')}
           </span>
           <span role="columnheader" className="num">
-            Sure
+            {head('sure', 'Sure')}
           </span>
         </div>
       )}
@@ -534,6 +578,12 @@ function Rows({
               {tick}
               <b role="gridcell" className="clip" title={r.subject}>
                 {r.subject}
+                {r.data.action.type === 'bid' && (
+                  <span className="soft" style={{ fontWeight: 450 }}>
+                    {' '}
+                    in {r.data.action.campaign}
+                  </span>
+                )}
               </b>
               <span role="gridcell" className="clip" title={doing(r)}>
                 {KIND_NAMES[r.data.kind]}
@@ -563,7 +613,8 @@ function Rows({
               <span role="gridcell" style={{ minWidth: 0 }}>
                 <b className="clip">{r.subject}</b>
                 <small className="clip">
-                  {KIND_NAMES[r.data.kind]}, {labels.get(r.account_id)}
+                  {KIND_NAMES[r.data.kind]},{' '}
+                  {r.data.action.type === 'bid' ? r.data.action.campaign : labels.get(r.account_id)}
                   {r.status === 'recommended' ? ', recommended' : r.data.readyBy ? ', ready' : ''}
                 </small>
               </span>
@@ -648,7 +699,11 @@ function Receipt({
     if (saves) totals.set(r.data.currency, (totals.get(r.data.currency) ?? 0) + r.weekly_micros);
   }
   return (
-    <aside className="pane receipt" aria-label="Approved, not sent yet">
+    <aside
+      className="pane receipt"
+      data-empty={approved.length === 0}
+      aria-label="Approved, not sent yet"
+    >
       <div className="items">
         <h2>
           {approved.length === 0

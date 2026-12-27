@@ -74,6 +74,8 @@ export const targetShare = (client: ClientSpec): number =>
       ? 1 / client.goal.target
       : 0.3;
 
+const SIZE = /^(?:large|small|extra large|mini|long|slim|pocket|heavy duty|\d.*)$/;
+
 const PRODUCT_NAMES: Record<Platform, string> = {
   amazon: 'Sponsored Products',
   walmart: 'Sponsored Products',
@@ -322,9 +324,17 @@ export function buildWorld(client: ClientSpec, account: AccountSpec, seed: numbe
     // Planted: searches that sell very well but only come in through automatic or broad targeting.
     const winners = new Set<string>();
     while (winners.size < 3) {
-      const term = `${rng.pick(line.styles)} ${rng.pick(line.styles)} ${rng.pick(line.heads)}`;
+      const styles = [rng.pick(line.styles), rng.pick(line.styles)];
+      const term = `${styles.join(' ')} ${rng.pick(line.heads)}`;
       const parts = term.split(' ');
-      if (new Set(parts).size === parts.length && !pool.has(term)) winners.add(term);
+      // Nobody searches for something large and small at once.
+      if (
+        styles.every((s) => SIZE.test(s)) ||
+        new Set(parts).size !== parts.length ||
+        pool.has(term)
+      )
+        continue;
+      winners.add(term);
     }
     for (const term of winners) {
       const keyword = door();
