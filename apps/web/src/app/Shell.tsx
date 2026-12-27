@@ -1,0 +1,206 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { ChevronDown, Moon, Sun, UserRound } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
+import { Link, useLocation } from 'wouter';
+import type { Role } from '@negsift/api';
+import { api } from '../lib/api.ts';
+import type { Client, Me } from '../lib/types.ts';
+import { Menu, useToast } from '../ui/ui.tsx';
+
+const ROLES: readonly { readonly role: Role; readonly name: string; readonly does: string }[] = [
+  { role: 'owner', name: 'Owner', does: 'Everything' },
+  { role: 'approver', name: 'Approver', does: 'Approves and uploads' },
+  { role: 'analyst', name: 'Analyst', does: 'Imports and recommends' },
+  { role: 'client', name: 'Client', does: 'Reads reports' },
+];
+export const roleName = (role: Role): string => ROLES.find((r) => r.role === role)?.name ?? role;
+export const ROLE_LIST = ROLES;
+
+const PAGES = [
+  ['', 'Review'],
+  ['import', 'Import'],
+  ['uploads', 'Upload files'],
+  ['results', 'Results'],
+  ['reports', 'Reports'],
+  ['log', 'Log'],
+  ['settings', 'Settings'],
+] as const;
+
+const isDark = (): boolean =>
+  (document.documentElement.dataset.theme ??
+    (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
+
+export function Shell({
+  me,
+  clients,
+  children,
+}: {
+  me: Me;
+  clients: readonly Client[];
+  children: ReactNode;
+}): ReactNode {
+  const [path, go] = useLocation();
+  const queries = useQueryClient();
+  const toast = useToast();
+  const [dark, setDark] = useState(isDark);
+  const [, id, section = ''] = /^\/c\/([^/]+)\/?([^/]*)/.exec(path) ?? [];
+  const client = clients.find((c) => c.id === id);
+  const person = me.person;
+  const reader = person?.role === 'client';
+  const current = PAGES.some(([p]) => p === section) ? section : '';
+  const waiting = (c: Client): number => (c.counts.open ?? 0) + (c.counts.recommended ?? 0);
+
+  useEffect(() => {
+    const page = PAGES.find(([p]) => p === current)?.[1];
+    document.title = client
+      ? `${page ?? 'Review'} · ${client.name} · Negsift`
+      : 'Clients · Negsift';
+  }, [client, current]);
+
+  const signOut = async (): Promise<void> => {
+    await api.post('/auth/logout');
+    queries.clear();
+    go('/');
+    await queries.invalidateQueries();
+  };
+  const be = async (role: Role): Promise<void> => {
+    await api.post('/sample/as', { role });
+    await queries.invalidateQueries();
+    toast(
+      `You now see what ${role === 'client' ? 'a client' : `an ${role}`.replace('an owner', 'the owner').replace('an approver', 'an approver')} sees`,
+    );
+  };
+
+  return (
+    <>
+      <header className="header">
+        <a
+          className="sr"
+          href="#main"
+          onClick={(e) => (e.preventDefault(), document.getElementById('main')?.focus())}
+        >
+          Skip to content
+        </a>
+        <Link href="/" className="mark">
+          Negsift
+        </Link>
+        {clients.length > 0 && (
+          <Menu
+            title={client ? `Client: ${client.name}. Switch client` : 'Choose a client'}
+            className="hit switch"
+            label={
+              <>
+                <span className="clip">{client?.name ?? 'All clients'}</span>
+                <ChevronDown size={16} aria-hidden />
+              </>
+            }
+          >
+            {(close) => (
+              <>
+                {!reader && (
+                  <Link href="/" onClick={close} aria-current={!client ? 'true' : undefined}>
+                    All clients
+                  </Link>
+                )}
+                {clients.map((c) => (
+                  <Link
+                    key={c.id}
+                    href={`/c/${c.id}${reader ? '/reports' : current ? `/${current}` : ''}`}
+                    onClick={close}
+                    aria-current={c.id === id ? 'true' : undefined}
+                  >
+                    <span className="clip">{c.name}</span>
+                    {!reader && <span>{waiting(c) || ''}</span>}
+                  </Link>
+                ))}
+              </>
+            )}
+          </Menu>
+        )}
+        {client && !reader && (
+          <nav aria-label="Client pages">
+            {PAGES.map(([p, name]) => (
+              <Link
+                key={p}
+                href={`/c/${client.id}${p ? `/${p}` : ''}`}
+                aria-current={current === p ? 'page' : undefined}
+              >
+                {name}
+              </Link>
+            ))}
+          </nav>
+        )}
+        <span className="push" />
+        {person?.sample && <span className="sample-tag">Sample data</span>}
+        <button
+          type="button"
+          className="hit"
+          aria-label={dark ? 'Use the light theme' : 'Use the dark theme'}
+          title={dark ? 'Light theme' : 'Dark theme'}
+          onClick={() => {
+            const next = dark ? 'light' : 'dark';
+            document.documentElement.dataset.theme = next;
+            localStorage.setItem('negsift-theme', next);
+            setDark(!dark);
+          }}
+        >
+          {dark ? <Sun size={19} aria-hidden /> : <Moon size={19} aria-hidden />}
+        </button>
+        {person && (
+          <Menu
+            title={`${person.name}, ${roleName(person.role)}`}
+            className="hit"
+            label={
+              <>
+                <UserRound size={19} aria-hidden />
+                <span className="hide-small">{roleName(person.role)}</span>
+              </>
+            }
+          >
+            {(close) => (
+              <>
+                <div className="head">
+                  {person.name}, {person.agency}
+                </div>
+                {person.sample && (
+                  <>
+                    <div className="head">See it as</div>
+                    {ROLES.map((r) => (
+                      <button
+                        key={r.role}
+                        type="button"
+                        aria-current={r.role === person.role ? 'true' : undefined}
+                        onClick={() => (close(), void be(r.role))}
+                      >
+                        <span>{r.name}</span>
+                        <span
+                          className="soft"
+                          style={r.role === person.role ? { color: 'inherit' } : undefined}
+                        >
+                          {r.does}
+                        </span>
+                      </button>
+                    ))}
+                    <hr />
+                  </>
+                )}
+                {person.role === 'owner' && (
+                  <Link href="/agency" onClick={close}>
+                    Agency and team
+                  </Link>
+                )}
+                <button type="button" onClick={() => (close(), void signOut())}>
+                  {person.sample ? 'Leave the sample' : 'Sign out'}
+                </button>
+              </>
+            )}
+          </Menu>
+        )}
+      </header>
+      <main id="main" tabIndex={-1} style={{ outline: 0, minWidth: 0 }}>
+        {children}
+      </main>
+    </>
+  );
+}

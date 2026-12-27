@@ -1,0 +1,132 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useRef } from 'react';
+import type { Decision, QueueRow, Status } from '@negsift/api';
+import type { Action } from '@negsift/engine';
+import { api } from '../lib/api.ts';
+import { plural } from '../lib/format.ts';
+import { messageOf, useToast } from '../ui/ui.tsx';
+
+const NEXT: Record<Decision['type'], Status> = {
+  approve: 'approved',
+  recommend: 'recommended',
+  reject: 'rejected',
+  snooze: 'snoozed',
+  reopen: 'open',
+};
+const DONE: Record<Decision['type'], string> = {
+  approve: 'Approved',
+  recommend: 'Recommended',
+  reject: 'Rejected',
+  snooze: 'Put off',
+  reopen: 'Put back',
+};
+const BACK: Partial<Record<Status, Decision>> = {
+  open: { type: 'reopen' },
+  recommended: { type: 'recommend' },
+  approved: { type: 'approve' },
+};
+
+export interface Queue {
+  readonly query: ReturnType<typeof useQuery<QueueRow[]>>;
+  decide(ids: readonly string[], decision: Decision): void;
+  undo(): void;
+  edit(id: string, action: Action): Promise<void>;
+}
+
+/** The queue with decisions that show at once. The server is told in the background, and a refusal puts things back. */
+export function useQueue(clientId: string): Queue {
+  const queries = useQueryClient();
+  const toast = useToast();
+  const key = ['queue', clientId];
+  const query = useQuery<QueueRow[]>({
+    queryKey: key,
+    queryFn: async () =>
+      (
+        await api.get<{ rows: QueueRow[] }>(
+          `/clients/${clientId}/queue?status=open,recommended,approved`,
+        )
+      ).rows,
+  });
+  const history = useRef<{ ids: readonly string[]; was: ReadonlyMap<string, QueueRow> }[]>([]);
+  // Requests go out one after another, so an undo can never overtake the decision it undoes.
+  const line = useRef<Promise<unknown>>(Promise.resolve());
+
+  const apply = useCallback(
+    (ids: readonly string[], change: (row: QueueRow) => QueueRow | null) => {
+      const wanted = new Set(ids);
+      queries.setQueryData<QueueRow[]>(['queue', clientId], (rows) =>
+        rows?.flatMap((r) => (wanted.has(r.id) ? (change(r) ?? []) : r)),
+      );
+    },
+    [queries, clientId],
+  );
+  const send = useCallback(
+    (work: () => Promise<unknown>, onFail: () => void) => {
+      line.current = line.current.then(work).then(
+        () => queries.invalidateQueries({ queryKey: ['clients'] }),
+        (error: unknown) => {
+          onFail();
+          toast(messageOf(error));
+          return queries.invalidateQueries({ queryKey: ['queue', clientId] });
+        },
+      );
+    },
+    [queries, clientId, toast],
+  );
+
+  const undo = useCallback(() => {
+    const last = history.current.pop();
+    if (!last) return;
+    const rows = [...last.was.values()];
+    queries.setQueryData<QueueRow[]>(['queue', clientId], (now) => {
+      const kept = (now ?? []).filter((r) => !last.was.has(r.id));
+      return [...kept, ...rows].sort((a, b) => b.weekly_micros - a.weekly_micros);
+    });
+    send(
+      async () => {
+        for (const [status, group] of Map.groupBy(rows, (r) => r.status)) {
+          const decision = BACK[status];
+          if (decision)
+            await api.post(`/clients/${clientId}/decide`, {
+              ids: group.map((r) => r.id),
+              decision,
+            });
+        }
+      },
+      () => {},
+    );
+    toast(`Undone: ${rows.length === 1 ? rows[0]?.subject : plural(rows.length, 'decision')}`);
+  }, [queries, clientId, send, toast]);
+
+  const decide = useCallback(
+    (ids: readonly string[], decision: Decision) => {
+      const rows = (queries.getQueryData<QueueRow[]>(['queue', clientId]) ?? []).filter((r) =>
+        ids.includes(r.id),
+      );
+      if (rows.length === 0) return;
+      const was = new Map(rows.map((r) => [r.id, r]));
+      history.current.push({ ids, was });
+      if (history.current.length > 50) history.current.shift();
+      const status = NEXT[decision.type];
+      apply(ids, (r) => (status === 'rejected' || status === 'snoozed' ? null : { ...r, status }));
+      send(
+        () => api.post(`/clients/${clientId}/decide`, { ids, decision }),
+        () => history.current.pop(),
+      );
+      toast(
+        `${DONE[decision.type]}: ${rows.length === 1 ? rows[0]?.subject : plural(rows.length, 'suggestion')}`,
+        undo,
+      );
+    },
+    [queries, clientId, apply, send, toast, undo],
+  );
+
+  const edit = useCallback(
+    async (id: string, action: Action) => {
+      const saved = await api.patch<QueueRow>(`/clients/${clientId}/suggestions/${id}`, action);
+      apply([id], () => saved);
+    },
+    [clientId, apply],
+  );
+  return { query, decide, undo, edit };
+}

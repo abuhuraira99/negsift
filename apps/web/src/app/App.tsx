@@ -1,0 +1,113 @@
+import { lazy, Suspense, useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
+import { Redirect, Route, Switch, useLocation } from 'wouter';
+import { whenBusy } from '../lib/api.ts';
+import { useClients, useMe } from '../lib/session.ts';
+import type { Client, Me } from '../lib/types.ts';
+import { Loaded, Note } from '../ui/ui.tsx';
+import { Clients } from './Clients.tsx';
+import { Gate, Join } from './Gate.tsx';
+import { Review } from './Review.tsx';
+import { Shell } from './Shell.tsx';
+
+const Import = lazy(() => import('./Import.tsx'));
+const Uploads = lazy(() => import('./Uploads.tsx'));
+const Results = lazy(() => import('./Results.tsx'));
+const Reports = lazy(() => import('./Reports.tsx'));
+const Report = lazy(() => import('./Report.tsx'));
+const Log = lazy(() => import('./Log.tsx'));
+const Settings = lazy(() => import('./Settings.tsx'));
+const Agency = lazy(() => import('./Agency.tsx'));
+
+export function App(): ReactNode {
+  const me = useMe();
+  const [busy, setBusy] = useState(false);
+  useEffect(() => whenBusy(() => setBusy(true)), []);
+  if (busy && !me.data) {
+    return (
+      <div className="page narrow">
+        <Note>
+          Negsift is open in another tab. Close that one and this page continues by itself.
+        </Note>
+      </div>
+    );
+  }
+  return (
+    <Loaded query={me} lines={3}>
+      {(data) => (
+        <Switch>
+          <Route path="/join/:token">{({ token }) => <Join token={token} />}</Route>
+          <Route>{data.person ? <SignedIn me={data} /> : <Gate accounts={data.accounts} />}</Route>
+        </Switch>
+      )}
+    </Loaded>
+  );
+}
+
+function SignedIn({ me }: { me: Me }): ReactNode {
+  const clients = useClients();
+  const [path] = useLocation();
+  useEffect(() => window.scrollTo(0, 0), [path]);
+  const reader = me.person?.role === 'client';
+  const page = (id: string, render: (client: Client) => ReactNode): ReactNode => (
+    <Loaded query={clients}>
+      {(list) => {
+        const client = list.find((c) => c.id === id);
+        return client ? (
+          <Suspense fallback={<div className="page" aria-busy="true" />}>{render(client)}</Suspense>
+        ) : (
+          <div className="page">
+            <h1>This client isn't here</h1>
+            <p>It may have been archived, or you may not have access to it.</p>
+          </div>
+        );
+      }}
+    </Loaded>
+  );
+  return (
+    <Shell me={me} clients={clients.data ?? []}>
+      <Switch>
+        <Route path="/c/:id/reports/:report">
+          {({ id, report }) => page(id, (c) => <Report client={c} id={report} me={me} />)}
+        </Route>
+        <Route path="/c/:id/reports">
+          {({ id }) => page(id, (c) => <Reports client={c} me={me} />)}
+        </Route>
+        {reader && (
+          <Route>
+            <Loaded query={clients}>
+              {(list) => <Redirect to={list[0] ? `/c/${list[0].id}/reports` : '/'} replace />}
+            </Loaded>
+          </Route>
+        )}
+        <Route path="/">
+          <Clients query={clients} me={me} />
+        </Route>
+        <Route path="/agency">
+          <Suspense>
+            <Agency me={me} clients={clients.data ?? []} />
+          </Suspense>
+        </Route>
+        <Route path="/c/:id/import">
+          {({ id }) => page(id, (c) => <Import key={c.id} client={c} me={me} />)}
+        </Route>
+        <Route path="/c/:id/uploads">
+          {({ id }) => page(id, (c) => <Uploads client={c} me={me} />)}
+        </Route>
+        <Route path="/c/:id/results">{({ id }) => page(id, (c) => <Results client={c} />)}</Route>
+        <Route path="/c/:id/log">{({ id }) => page(id, (c) => <Log client={c} />)}</Route>
+        <Route path="/c/:id/settings">
+          {({ id }) => page(id, (c) => <Settings key={c.id} client={c} me={me} />)}
+        </Route>
+        <Route path="/c/:id/:tab?">
+          {({ id, tab }) =>
+            page(id, (c) => <Review key={c.id} client={c} me={me} tab={tab ?? 'queue'} />)
+          }
+        </Route>
+        <Route>
+          <Redirect to="/" replace />
+        </Route>
+      </Switch>
+    </Shell>
+  );
+}

@@ -1,0 +1,131 @@
+import type { ApiMessage, ApiRequest } from '../workers/api.worker.ts';
+
+export class RequestError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly detail: Record<string, unknown>;
+  constructor(status: number, body: { code?: string; message?: string } & Record<string, unknown>) {
+    super(body.message ?? 'Something went wrong.');
+    this.name = 'RequestError';
+    this.status = status;
+    this.code = body.code ?? 'unknown';
+    this.detail = body;
+  }
+}
+
+interface Answer {
+  readonly status: number;
+  readonly headers: { get(name: string): string | null };
+  readonly body: ArrayBuffer;
+}
+
+type Send = (method: string, path: string, body?: unknown) => Promise<Answer>;
+
+export interface SampleProgress {
+  readonly done: number;
+  readonly total: number;
+  readonly label: string;
+}
+const listeners = new Set<(p: SampleProgress) => void>();
+export const onSampleProgress = (listener: (p: SampleProgress) => void): (() => void) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
+/** Called when another tab already has the database open. */
+export let onBusy: () => void = () => {};
+export const whenBusy = (listener: () => void): void => void (onBusy = listener);
+
+const SESSION = 'negsift-session';
+
+function browserApi(): Send {
+  const worker = new Worker(new URL('../workers/api.worker.ts', import.meta.url), {
+    type: 'module',
+  });
+  const waiting = new Map<number, (a: Answer) => void>();
+  let next = 0;
+  worker.onmessage = ({ data }: MessageEvent<ApiMessage>) => {
+    if (data.type === 'progress') listeners.forEach((l) => l(data));
+    else if (data.type === 'busy') onBusy();
+    else {
+      if (data.session === null) localStorage.removeItem(SESSION);
+      else if (data.session) localStorage.setItem(SESSION, data.session);
+      waiting.get(data.id)?.({
+        status: data.status,
+        headers: new Headers(data.headers),
+        body: data.body,
+      });
+      waiting.delete(data.id);
+    }
+  };
+  return (method, path, body) =>
+    new Promise((resolve) => {
+      const id = ++next;
+      waiting.set(id, resolve);
+      const request: ApiRequest = {
+        id,
+        method,
+        path,
+        session: localStorage.getItem(SESSION),
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      };
+      worker.postMessage(request);
+    });
+}
+
+const serverApi: Send = async (method, path, body) => {
+  let response: Response;
+  try {
+    response = await fetch(`/api${path}`, {
+      method,
+      ...(body === undefined
+        ? {}
+        : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
+    });
+  } catch {
+    throw new RequestError(0, {
+      code: 'offline',
+      message: "The server can't be reached. Check your connection and try again.",
+    });
+  }
+  return { status: response.status, headers: response.headers, body: await response.arrayBuffer() };
+};
+
+const send: Send = __RUNS_IN__ === 'browser' ? browserApi() : serverApi;
+
+async function request(method: string, path: string, body?: unknown): Promise<Answer> {
+  const answer = await send(method, path, body);
+  if (answer.status >= 200 && answer.status < 300) return answer;
+  let detail: { error?: Record<string, unknown> } = {};
+  try {
+    detail = JSON.parse(new TextDecoder().decode(answer.body)) as typeof detail;
+  } catch {
+    // Not JSON, for instance a proxy's own error page.
+  }
+  throw new RequestError(answer.status, detail.error ?? {});
+}
+
+const json = async <T>(method: string, path: string, body?: unknown): Promise<T> =>
+  JSON.parse(new TextDecoder().decode((await request(method, path, body)).body)) as T;
+
+export const api = {
+  get: <T>(path: string): Promise<T> => json<T>('GET', path),
+  post: <T = unknown>(path: string, body: unknown = {}): Promise<T> => json<T>('POST', path, body),
+  put: <T = unknown>(path: string, body: unknown): Promise<T> => json<T>('PUT', path, body),
+  patch: <T = unknown>(path: string, body: unknown): Promise<T> => json<T>('PATCH', path, body),
+  delete: <T = unknown>(path: string): Promise<T> => json<T>('DELETE', path),
+  async file(path: string): Promise<File> {
+    const { headers, body } = await request('GET', path);
+    const name =
+      /filename="(.+?)"/.exec(headers.get('content-disposition') ?? '')?.[1] ?? 'download';
+    return new File([body], name, { type: headers.get('content-type') ?? '' });
+  },
+};
+
+export function save(file: Blob & { name: string }): void {
+  const url = URL.createObjectURL(file);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = file.name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
