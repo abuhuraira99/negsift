@@ -70,7 +70,6 @@ await save(`${DOCS}/table.webp`, page);
 await page.keyboard.press('t');
 
 const crop = async (name: string, from: Locator, width = 1180): Promise<void> => {
-  await from.scrollIntoViewIfNeeded();
   const box = await from.boundingBox();
   if (!box) throw new Error(`${name} is not on the page`);
   await save(`${LANDING}/${name}.webp`, page, {
@@ -87,7 +86,7 @@ await page.goto(`${base}/uploads`);
 await page.getByRole('button', { name: 'Make the file' }).first().waitFor();
 await settle();
 await save(`${DOCS}/uploads.webp`, page);
-await crop('uploads', page.getByRole('heading', { name: 'Upload files' }));
+await crop('uploads', page.locator('section.fact').first());
 
 await page.goto(`${base}/import`);
 await page.getByRole('button', { name: /Amazon US, week after/ }).click();
@@ -114,8 +113,14 @@ await page.locator('.clients a').first().click();
 await page.locator('.report').waitFor();
 await settle();
 await save(`${DOCS}/report.webp`, page);
-await page.evaluate(() => window.scrollTo(0, 120));
-await crop('report', page.locator('.report'), 880);
+// The header stays on screen, so the report has to sit below it.
+await page.evaluate(() =>
+  window.scrollTo(
+    0,
+    (document.querySelector('.report')?.getBoundingClientRect().top ?? 0) + scrollY - 64,
+  ),
+);
+await crop('report', page.locator('.report'), 780);
 await page.emulateMedia({ media: 'print' });
 await page.pdf({
   path: `${DOCS}/sample-report.pdf`,

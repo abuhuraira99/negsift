@@ -124,7 +124,7 @@ function Ready({
             <div className="row">
               <div>
                 <h2 style={{ margin: 0 }}>{account.label}</h2>
-                <p className="soft">
+                <p className="soft" style={{ margin: '0.2rem 0 0' }}>
                   {plural(p.approved, 'approved change')} for {EXPORTERS[account.platform].target}
                 </p>
               </div>
