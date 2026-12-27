@@ -116,6 +116,10 @@ describe('numbers', () => {
     ['1.5E-3', '.', 1_500],
     ['.75', '.', 750_000],
     ['12%', '.', 12_000_000],
+    ['Rs.8707.78', '.', 8_707_780_000],
+    ['Rs. 1,08,707.78', '.', 108_707_780_000],
+    ['45,50 kr.', ',', 45_500_000],
+    ['R 12.50', '.', 12_500_000],
   ] as const)('reads %s', (text, mark, expected) => {
     expect(parseScaled(text, mark, 6)).toBe(expected);
   });
@@ -143,6 +147,8 @@ describe('numbers', () => {
     expect(inferDecimalMark(['1,234.50'])).toBe('.');
     expect(inferDecimalMark(['1.234.567'])).toBe(',');
     expect(inferDecimalMark(['0,125'])).toBe(',');
+    expect(inferDecimalMark(['Rs.8707.78', 'Rs.12.10'])).toBe('.');
+    expect(inferDecimalMark(['45,50 kr.'])).toBe(',');
   });
 
   it('reads a currency only when it is certain', () => {

@@ -6,7 +6,7 @@ import { fromEpochDay } from './dates.ts';
 import { findDrift } from './drift.ts';
 import { blendOrderValue, clicksUntilSure, judge } from './evidence.ts';
 import type { Expectation, Judgement } from './evidence.ts';
-import { accountKey, bidKey, isAsin, joinKey } from './keys.ts';
+import { accountKey, bidKey, isAsin, isPlaceholder, joinKey } from './keys.ts';
 import { minorDigits } from './money.ts';
 import { bidReason, blockReason, competeReason, patternReason, promoteReason } from './reasons.ts';
 import { ruleMatches, subjectOf } from './rules.ts';
@@ -219,6 +219,8 @@ class AccountAnalysis {
   readonly #wasted = new Set<PlaceData>();
   readonly #negatives = new Map<string, NonNullable<Known['negatives']>[number][]>();
   readonly #blockRules: readonly Rule[];
+  /** Spend the platform reports without saying what was searched. */
+  readonly #unnamed = emptyTotals();
 
   constructor(
     data: AccountData,
@@ -242,6 +244,10 @@ class AccountAnalysis {
 
     const protect = createProtector(settings.brandTerms, settings.protectedTerms);
     for (const cell of data.cells.values()) {
+      if (isPlaceholder(cell.term)) {
+        addTo(this.#unnamed, cell.totals);
+        continue;
+      }
       let term = this.#terms.get(cell.term);
       if (!term) {
         term = {
@@ -851,7 +857,7 @@ class AccountAnalysis {
   }
 
   #summarise(judgeable: boolean): AccountSummary {
-    const totals = emptyTotals();
+    const totals = { ...this.#unnamed };
     let noOrder = 0;
     let brand = 0;
     for (const term of this.#terms.values()) {
@@ -869,6 +875,7 @@ class AccountAnalysis {
       noOrderMicros: noOrder,
       wasteMicros: waste,
       brandMicros: brand,
+      unnamedMicros: this.#unnamed.costMicros,
       conversionRate: this.#baseline.rate,
       deadShare: this.#baseline.mix.dead,
       priorWeight: this.#baseline.mix.weight,

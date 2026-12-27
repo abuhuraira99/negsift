@@ -21,9 +21,13 @@ const EMPTY = new Set([
 
 export const isEmptyCell = (text: string): boolean => EMPTY.has(text.trim().toLowerCase());
 
-/** Keeps digits, signs and separators. Drops currency signs, codes, spaces and quote-style grouping. */
+/**
+ * Keeps digits, signs and separators. Drops currency signs, codes, spaces and quote-style grouping.
+ * Words go first, together with their full stop: the dot in "Rs.8707.78" is not a decimal mark.
+ */
 const strip = (text: string): string =>
   text
+    .replace(/\p{L}{2,}\.?/gu, '')
     .replace(/[\u00a0\u202f\u2009\s'’]/g, '')
     .replace(/\u2212/g, '-')
     .replace(/[^\d.,()+\-%<>eE]/g, '');

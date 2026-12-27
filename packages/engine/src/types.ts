@@ -236,6 +236,8 @@ export interface AccountSummary {
   /** The part of that spend the tool is confident is waste. */
   readonly wasteMicros: number;
   readonly brandMicros: number;
+  /** Spend the platform reports without naming the search. Counted in totals, never judged. */
+  readonly unnamedMicros: number;
   readonly conversionRate: number;
   /** Estimated share of searches that will never sell. */
   readonly deadShare: number;
