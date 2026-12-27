@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.data/
+.env
+.env.*
+!.env.example
+*.log
+coverage/
+playwright-report/
+test-results/
+.vite/
+*.tsbuildinfo
+
+# Working notes and local tool state
+design-lab/
+/local/
