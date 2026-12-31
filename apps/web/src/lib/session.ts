@@ -1,10 +1,14 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSyncExternalStore } from 'react';
 import type { Role } from '@negsift/api';
-import { api } from './api.ts';
+import { api, onStore, storeNow } from './api.ts';
+import type { Store } from './api.ts';
 import type { Client, Me } from './types.ts';
 
 export const useMe = (): ReturnType<typeof useQuery<Me>> =>
   useQuery<Me>({ queryKey: ['me'], queryFn: () => api.get<Me>('/me'), staleTime: Infinity });
+
+export const useStore = (): Store => useSyncExternalStore(onStore, storeNow);
 
 export const useClients = (): ReturnType<typeof useQuery<Client[]>> =>
   useQuery<Client[]>({

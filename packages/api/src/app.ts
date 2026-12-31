@@ -33,6 +33,8 @@ import { checkLog, readLog, record } from './log.ts';
 import { createReport, getReport, listReports, updateReport } from './reports.ts';
 import { getResults } from './results.ts';
 import { createSample, currentSetup, nextReport } from './sample.ts';
+import { plantSeed } from './seed.ts';
+import type { Seed } from './seed.ts';
 import {
   allow,
   can,
@@ -67,6 +69,8 @@ export interface AppOptions {
   readonly accounts?: boolean;
   readonly passwordIterations?: number;
   readonly onSampleProgress?: (done: number, total: number, label: string) => void;
+  /** A demo workspace worked out earlier. Without one, it is built on the spot. */
+  readonly seed?: () => Promise<Seed | null>;
   readonly onError?: (error: unknown) => void;
 }
 
@@ -349,12 +353,18 @@ export function createApp(options: AppOptions): Hono<Env> {
 
   app.post('/api/sample', async (c) => {
     limit(samples, `sample:${address(c)}`);
-    const { today } = await body(c, z.object({ today: check.day }));
+    const { today, fresh } = await body(
+      c,
+      z.object({ today: check.day, fresh: z.boolean().optional() }),
+    );
     if (options.limits !== false)
       await db.query('delete from agencies where is_sample and expires_at < now()');
     const expiresAt =
       options.limits === false ? null : new Date(Date.now() + 24 * 3_600_000).toISOString();
-    const made = await createSample(db, { today, expiresAt, onProgress: options.onSampleProgress });
+    const seed = await options.seed?.();
+    const made = seed
+      ? await plantSeed(db, seed, fresh)
+      : await createSample(db, { today, expiresAt, onProgress: options.onSampleProgress });
     await startSession(c, made.userId, made.agencyId);
     return c.json({ ok: true }, 201);
   });

@@ -1,4 +1,5 @@
 import type { ApiMessage, ApiRequest } from '../workers/api.worker.ts';
+import { forgetPrepared, hasPrepared, prepared } from './prepared.ts';
 
 export class RequestError extends Error {
   readonly status: number;
@@ -37,7 +38,21 @@ export const whenBusy = (listener: () => void): void => void (onBusy = listener)
 
 const SESSION = 'negsift-session';
 
-function browserApi(): Send {
+/** Where the browser's own database is. 'loading' means the screens show prepared demo answers. */
+export type Store = 'ready' | 'loading' | 'failed';
+let store: Store = 'ready';
+const watchers = new Set<() => void>();
+export const storeNow = (): Store => store;
+export const onStore = (watcher: () => void): (() => void) => {
+  watchers.add(watcher);
+  return () => watchers.delete(watcher);
+};
+const setStore = (next: Store): void => {
+  store = next;
+  watchers.forEach((w) => w());
+};
+
+function startWorker(): Send {
   const worker = new Worker(new URL('../workers/api.worker.ts', import.meta.url), {
     type: 'module',
   });
@@ -70,6 +85,51 @@ function browserApi(): Send {
       };
       worker.postMessage(request);
     });
+}
+
+const answer = (value: unknown): Answer => ({
+  status: 200,
+  headers: new Headers(),
+  body: new TextEncoder().encode(JSON.stringify(value)).buffer as ArrayBuffer,
+});
+
+/** Lets the first screens finish loading before the database takes the connection. */
+const settled = (): Promise<void> =>
+  new Promise((resolve) => {
+    const soon = (): void => void setTimeout(resolve, 1200);
+    if (document.readyState === 'complete') soon();
+    else addEventListener('load', soon, { once: true });
+  });
+
+function browserApi(): Send {
+  let live: Send | null = null;
+  const database = (): Send => (live ??= startWorker());
+  // Someone who was here before has a workspace of their own, and it opens quickly.
+  if (localStorage.getItem(SESSION)) return (...request) => database()(...request);
+
+  let changed = false;
+  let opening: Promise<void> | null = null;
+  const open = async (): Promise<void> => {
+    if (!(await hasPrepared())) return;
+    setStore('loading');
+    await settled();
+    const made = await database()('POST', '/sample', {
+      today: new Date().toISOString().slice(0, 10),
+    });
+    if (made.status < 300) forgetPrepared();
+    setStore(made.status < 300 ? 'ready' : 'failed');
+  };
+  return async (method, path, body) => {
+    opening ??= open();
+    // After a change, prepared answers would show the state from before it.
+    if (method !== 'GET') changed = true;
+    else if (store !== 'ready' || !live) {
+      const known = changed ? undefined : await prepared(path);
+      if (known !== undefined && !changed) return answer(known);
+    }
+    await opening;
+    return database()(method, path, body);
+  };
 }
 
 const serverApi: Send = async (method, path, body) => {

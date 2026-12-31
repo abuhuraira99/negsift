@@ -4,7 +4,15 @@ import hooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
 
 export default tseslint.config(
-  { ignores: ['local/**', '**/dist/**', '**/node_modules/**', '**/.data/**'] },
+  {
+    ignores: [
+      'local/**',
+      '**/dist/**',
+      'apps/web/public/demo/**',
+      '**/node_modules/**',
+      '**/.data/**',
+    ],
+  },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

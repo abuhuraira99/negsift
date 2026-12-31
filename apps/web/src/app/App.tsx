@@ -1,9 +1,10 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Component } from 'react';
 import { Redirect, Route, Switch, useLocation } from 'wouter';
 import { whenBusy } from '../lib/api.ts';
-import { useClients, useMe } from '../lib/session.ts';
+import { useClients, useMe, useStore } from '../lib/session.ts';
 import type { Client, Me } from '../lib/types.ts';
 import { Loaded, Note } from '../ui/ui.tsx';
 import { Clients } from './Clients.tsx';
@@ -49,7 +50,15 @@ export function App(): ReactNode {
   const me = useMe();
   const [busy, setBusy] = useState(false);
   useEffect(() => whenBusy(() => setBusy(true)), []);
-  if (busy && !me.data) {
+  const store = useStore();
+  const queries = useQueryClient();
+  const before = useRef(store);
+  // The database may hold more than the prepared demo, if the visitor worked here earlier.
+  useEffect(() => {
+    if (before.current === 'loading' && store === 'ready') void queries.invalidateQueries();
+    before.current = store;
+  }, [store, queries]);
+  if (busy && (!me.data || store === 'loading')) {
     return (
       <div className="page narrow">
         <Note>

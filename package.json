@@ -13,7 +13,7 @@
   ],
   "scripts": {
     "dev": "npm run dev -w @negsift/web",
-    "build": "npm run build -w @negsift/web",
+    "build": "npm run demo && npm run build -w @negsift/web",
     "start": "npm run build:server -w @negsift/web && node --env-file-if-exists=.env apps/web/server.ts",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
@@ -22,7 +22,8 @@
     "test:browser": "playwright test",
     "check": "npm run lint && npm run typecheck && npm test",
     "accuracy": "node scripts/accuracy.ts",
-    "speed": "node scripts/speed.ts"
+    "speed": "node scripts/speed.ts",
+    "demo": "node scripts/demo-data.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

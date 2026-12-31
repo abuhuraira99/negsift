@@ -879,8 +879,19 @@
     margin: 0 -1rem;
     padding: 0.1rem 0.75rem 0.45rem;
   }
+  .header .pages {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-height: 44px;
+    padding: 0 0.9rem;
+    border-radius: 10px;
+    background: rgb(0 0 0 / 0.2);
+    font-weight: 650;
+  }
   :root {
-    --header: 96px;
+    --header: 100px;
   }
 }
 @media (max-width: 860px) {
@@ -959,6 +970,11 @@
   }
   .hide-small {
     display: none !important;
+  }
+  .header nav {
+    margin: 0;
+    padding: 0 0 0.5rem;
+    overflow: visible;
   }
   .table > * > tr > :first-child {
     padding-left: 1rem;

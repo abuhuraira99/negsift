@@ -2,7 +2,7 @@ import { PGlite } from '@electric-sql/pglite';
 import type { PGliteOptions } from '@electric-sql/pglite';
 import { Memfs2OpfsFS } from '@electric-sql/pglite/memfs2opfs';
 import { createApp, migrate, pgliteDb } from '@negsift/api';
-import type { Db } from '@negsift/api';
+import type { Db, Seed } from '@negsift/api';
 
 /**
  * The whole server, inside the visitor's browser. Same routes, same permissions, same database engine.
@@ -54,8 +54,20 @@ async function open(): Promise<ReturnType<typeof createApp>> {
       write: (c, token) => c.header(HEADER, token ?? 'none'),
     },
     onSampleProgress: (done, total, label) => post({ type: 'progress', done, total, label }),
+    seed: demoSeed,
     onError: (error) => console.error(error),
   });
+}
+
+/** Made when the site was built. It is missing during development, and then the demo is worked out here. */
+async function demoSeed(): Promise<Seed | null> {
+  try {
+    const response = await fetch(new URL('../demo/seed.json', self.location.href));
+    const isData = response.ok && response.headers.get('content-type')?.includes('json');
+    return isData ? ((await response.json()) as Seed) : null;
+  } catch {
+    return null;
+  }
 }
 
 /** The database keeps its write log in memory here. The usual gigabyte of it would run a page out of memory. */
