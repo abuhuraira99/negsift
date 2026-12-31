@@ -88,6 +88,28 @@ Fewer sales in Google Ads than in the shop is never a fault by itself. Ads only 
 
 **Shop and ads.** Google and Microsoft spend is set against the shop's sales after refunds, without shipping and tax. Amazon and Walmart are left out, because they sell in their own shops.
 
+**Why ACOS changed.** ACOS is the price of a click, divided by orders per click and by money per order. So a change splits into exactly those three, and the parts add up to the whole. The last four weeks are compared with the four before. A change in orders per click has to be two standard deviations from nothing before it stops being called possible chance.
+
+**Meta.** Its count of sales includes people who only saw an ad, so it is treated as a claim. An ad is wearing out when its click rate in the second half of the export is at least a quarter lower than in the first, by more than three standard deviations. The export needs 14 days or more.
+
+**What a product leaves.** Sales from ads, minus the unit cost and fees for each order, minus the ads. The ACOS where nothing is left is one minus cost and fees as a share of the price. The report has orders and not units, so one unit is counted for each order.
+
+**New buyers.** The first order of a buyer in the export counts as new. In the first 60 days of an export nearly everyone looks new, so those weeks are left out.
+
+## The scorecard
+
+Every campaign gets one step, judged on four weeks against its own target.
+
+| Step  | When                                                                                                                                      |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Stop  | 90% sure it loses, and an order costs twice what it may, or there is none                                                                 |
+| Lower | 90% sure it loses, by less than that                                                                                                      |
+| Raise | At least ten orders, sure to pay, and at least 20% under what an order may cost                                                           |
+| Hold  | It pays, with less room than that. Campaigns for the brand name are never raised, because the number of people who search for it is fixed |
+| Wait  | Too close to call                                                                                                                         |
+
+A step counts as missed when it was already due a week earlier, nobody marked it, and it is still due. The budget line takes what was spent this month and adds the daily average of the last four weeks for the days that are left.
+
 ## The audit
 
 The audit puts the open suggestions and the findings in the order to do them. Tracking and near-certain blocks come first, then the less certain ones and lower bids, then growth, and in the fourth week the comparison. It describes what searches cost now. It doesn't promise what will be saved.

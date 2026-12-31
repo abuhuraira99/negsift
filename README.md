@@ -19,10 +19,14 @@ Every window in the building is a search somebody pays for. A lit one costs mone
 | Job                                                                                         | Open it live                                                 |
 | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
 | Review what to block, keep in one campaign, promote or rebid                                | [Review](https://negsift.pages.dev/app/?go=review)           |
+| Give every campaign one step a week, see what was missed and where the month's budget ends  | [Scorecard](https://negsift.pages.dev/app/?go=scorecard)     |
+| Say why ACOS changed: dearer clicks, fewer buyers or smaller orders                         | [Why it changed](https://negsift.pages.dev/app/?go=change)   |
 | Check that sales tracking works: double counting, silent days, missing orders, wrong values | [Sales tracking](https://negsift.pages.dev/app/?go=tracking) |
 | Look inside Performance Max: its searches, its negatives, and the spend that stays hidden   | [Performance Max](https://negsift.pages.dev/app/?go=pmax)    |
 | Read Amazon's placement, product, impression share and budget reports together              | [Amazon reports](https://negsift.pages.dev/app/?go=amazon)   |
-| Set ad spend against everything the shop sells, week by week                                | [Shop and ads](https://negsift.pages.dev/app/?go=shop)       |
+| See Meta ads beside the rest: tired ads, weak campaigns, sales claimed twice                | [Meta ads](https://negsift.pages.dev/app/?go=meta)           |
+| Set ad spend against everything the shop sells, and work out what a new buyer costs         | [Shop and ads](https://negsift.pages.dev/app/?go=shop)       |
+| See what each product leaves after its cost, fees and ads                                   | [Products](https://negsift.pages.dev/app/?go=profit)         |
 | Write an audit with a 30-day plan, a fix list for Excel and a message for Slack             | [Audit](https://negsift.pages.dev/app/?go=audit)             |
 | Compare equal periods before and after every change, and print the client report            | [Results](https://negsift.pages.dev/app/?go=results)         |
 
@@ -31,6 +35,14 @@ It never connects to an ad account. A person approves each change and uploads th
 | Review                                                                               | Sales tracking                                                                          |
 | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
 | ![One search with its evidence, and the building beside it](docs/images/review.webp) | ![Shop orders, Google Ads and Google Analytics on one chart](docs/images/tracking.webp) |
+
+| Scorecard                                                                                   | Why ACOS changed                                                         |
+| ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| ![One step for each campaign, with a button to mark it as done](docs/images/scorecard.webp) | ![ACOS before and now, split into three causes](docs/images/change.webp) |
+
+| Meta ads                                                                             | Shop and ads                                                    |
+| ------------------------------------------------------------------------------------ | --------------------------------------------------------------- |
+| ![An ad that is wearing out, and a verdict for each campaign](docs/images/meta.webp) | ![Weekly sales with the ad spend inside](docs/images/shop.webp) |
 
 | Performance Max                                                              | Amazon reports                                                        |
 | ---------------------------------------------------------------------------- | --------------------------------------------------------------------- |
@@ -64,7 +76,7 @@ Amazon also stops new reports on its old pages on 18 January 2027 and closes the
 | Walmart Connect       | Keyword and item keyword reports, bulk operations files                                                                             | Bulk file and undo file, negatives as a list to paste                |
 | Google Ads            | Search terms, Performance Max search terms, campaigns, conversions by day, Ads Editor exports                                       | Ads Editor file and undo file, campaign negatives as a list to paste |
 | Microsoft Advertising | Search term report, bulk downloads                                                                                                  | Bulk file and undo file                                              |
-| Shop                  | Shopify orders, Google Analytics purchases                                                                                          | Audit, fix list, client report                                       |
+| Meta and the shop     | Ads Manager exports, Shopify orders, Google Analytics purchases, product costs                                                      | Audit, fix list, client report                                       |
 
 Try it with [these files](apps/web/public/files). [google-ads-weekly-export.js](apps/web/public/files/google-ads-weekly-export.js) is a Google Ads script that fills a Google Sheet with all four Google exports. It only reads.
 
@@ -103,7 +115,7 @@ I host it for agencies on request, or set it up on your server. Write to me on [
 ## A week with it
 
 1. Drop this week's reports on **Import**. The first time, also drop each account's bulk file, because Amazon, Walmart and Microsoft need their own IDs for some changes.
-2. Look at **Checks**. If tracking has a fault, repair that first.
+2. Look at **Checks**. If tracking has a fault, repair that first. Then do the steps on the **Scorecard**.
 3. Go through **Review**. `A` approves, `R` rejects, `S` puts off, `U` undoes, `?` lists the rest.
 4. Make the files on **Upload files**, upload them, and note the day. Start with a small file.
 5. Next week, import the new reports. **Results** shows each change before and after.
@@ -170,4 +182,4 @@ The API tests also run on a real Postgres in CI. The separation tests try to rea
 
 Made by [Abu Huraira](https://github.com/abuhuraira99).
 
-Amazon, Walmart, Google, Microsoft and Shopify are trademarks of their owners. Negsift is not connected to them, and their names only say which files it reads.
+Amazon, Walmart, Google, Microsoft, Meta and Shopify are trademarks of their owners. Negsift is not connected to them, and their names only say which files it reads.

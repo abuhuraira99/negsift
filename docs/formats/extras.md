@@ -15,11 +15,16 @@ These files sit beside the search terms. They are read by `packages/formats/src/
 | Amazon purchased product | `Purchased ASIN` or `Converted product ID` | `7 Day Other SKU Orders (#)`, `Purchases (halo)` and the sales beside them | [Intentwise](https://www.intentwise.com/foundation/data-store/amazon-ads/sponsored-products-purchased-product-report) |
 | Amazon impression share | `Search Term Impression Share`, `Customer Search Term` | `Search Term Impression Rank` | [Seller Labs](https://www.sellerlabs.com/?p=9575) |
 | Amazon budget | `Average Time in Budget` | `Estimated Missed Sales Range Min` | Third parties |
+| Meta Ads Manager export | `Amount spent`, `Campaign name`, `Impressions` | `Day`, or `Reporting starts` and `Reporting ends`; `Ad name`; `Link clicks` or `Clicks (all)`; `Purchases` or `Website purchases` and their conversion value | Third parties, such as [Ours Privacy](https://docs.oursprivacy.com/docs/channels/import-meta-ads) |
+| Product costs | `ASIN` or `SKU`, and `Cost per item`, `Unit cost` or `COGS` | `Fees per unit`, `Price` | A sheet of the client's own |
 
 ## Details that matter
 
+
 - Shopify writes one line for each product in an order and fills in the order only on the first. Lines are grouped by order number.
-- Names, emails and addresses of customers are never read.
+- An email in the orders is only used while reading, to tell a returning buyer from a new one. It isn't stored or sent. Names and addresses are never read.
+- A Meta export needs one line per day to be compared with the shop. A line that covers the whole period is only used for the verdicts.
+- A product without a cost is named and left out. An empty cost is never taken for zero.
 - Orders from a till and draft orders are left out of the tracking check, because no tag on the website could see them.
 - Google Ads counts a sale on the day of the click unless the "by conv. time" columns are exported. The check says which one it got.
 - Amazon renamed its columns in 2026: `7 Day Total Orders (#)` became `Purchases`, `7 Day Total Sales` became `Sales`, `Spend` became `Total cost`. Both are read.

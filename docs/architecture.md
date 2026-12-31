@@ -130,6 +130,7 @@ erDiagram
   IMPORTS ||--o{ IMPORT_REJECTS : refused
   IMPORTS ||--o{ ENTITIES : "describes setup"
   CLIENTS ||--o{ EXTRAS : "checked with"
+  CLIENTS ||--o{ SCORES : "steps done"
   CLIENTS ||--o{ RUNS : analysed
   ACCOUNTS ||--o{ SUGGESTIONS : about
   SUGGESTIONS ||--o{ EVENTS : "logged in"
@@ -146,7 +147,7 @@ erDiagram
 ```text
 packages/engine/src     analyse.ts is the way in; evidence.ts and stats.ts hold the model
 packages/formats/src    platforms/ has one file per platform for reading and one for writing
-packages/engine/src     checks.ts holds the checks, extras.ts the shape of their files
+packages/engine/src     checks.ts and growth.ts hold the checks and the scorecard, extras.ts the shape of their files
 packages/sample/src     catalog.ts names the demo shops; world.ts and extras.ts build their data
 packages/api/src        app.ts lists every route; schema.ts is the whole database
 apps/web/src/app        one file per screen

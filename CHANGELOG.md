@@ -2,6 +2,15 @@
 
 This project follows [Semantic Versioning](https://semver.org).
 
+## 1.2.0 - 2026-12-31
+
+- Scorecard: one step a week for each campaign, what was missed, and where the month's budget will end. Marking a step as done goes into the log.
+- Why ACOS changed: the price of a click, orders from clicks and the size of an order, with the campaigns behind it and what could be chance.
+- Meta ads: ads that are wearing out, campaigns that miss the target, and sales that Google and Meta both claim.
+- What each product leaves after its cost, fees and ads.
+- What a new buyer costs in ads, counted from the shop's own orders.
+- The decision log moved to the menu of the signed-in person.
+
 ## 1.1.0 - 2026-12-31
 
 - New look: every paid search is a lit window in a building, and a block turns it off. Light by default, night colours on request.

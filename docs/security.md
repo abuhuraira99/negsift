@@ -35,7 +35,7 @@ The server decides what an edit may change. A new bid of more than five times th
 
 ## Files that come in
 
-Files are read in the visitor's browser and never uploaded. They are recognised by content, not by name. Size, rows, cell length and unpacked size are limited, and a workbook that unpacks to more than it declares is refused. Every row sent to the server is checked again there. From an export of shop orders, only numbers, dates and amounts are read. Names, emails and addresses are left in the file.
+Files are read in the visitor's browser and never uploaded. They are recognised by content, not by name. Size, rows, cell length and unpacked size are limited, and a workbook that unpacks to more than it declares is refused. Every row sent to the server is checked again there. From an export of shop orders, only numbers, dates and amounts are kept. An email is used while reading, in the visitor's browser, to tell a returning buyer from a new one, and then dropped.
 
 ## Files that go out
 
