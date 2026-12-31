@@ -16,3 +16,4 @@ export * from './compare.ts';
 export * from './preview.ts';
 export * from './extras.ts';
 export * from './checks.ts';
+export * from './growth.ts';

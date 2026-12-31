@@ -5,6 +5,7 @@ export type { ReportData, ReportNotes } from './reports.ts';
 export type { Audit, AuditItem } from './audit.ts';
 export type { Checks } from './checks.ts';
 export type { Result } from './results.ts';
+export type { Scorecard, ScoreRow } from './scorecard.ts';
 export { SAMPLE_PEOPLE } from './sample.ts';
 export { takeSeed } from './seed.ts';
 export type { Seed } from './seed.ts';

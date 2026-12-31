@@ -345,4 +345,31 @@ export const MIGRATIONS: readonly { readonly name: string; readonly sql: string 
     grant select, insert, update, delete on extras to negsift_app;
     `,
   },
+  {
+    name: '003-scorecard',
+    sql: `
+    alter table extras drop constraint extras_kind_check;
+    alter table extras add constraint extras_kind_check check (kind in
+      ('orders', 'analytics', 'conversions', 'campaigns', 'placement', 'products', 'purchased', 'share', 'budget', 'meta', 'costs'));
+    -- What somebody said they did about a campaign in a week. What was due is worked out again when it is needed.
+    create table scores (
+      agency_id uuid not null,
+      client_id uuid not null,
+      week date not null,
+      source text not null,
+      campaign text not null,
+      step text not null check (step in ('raise', 'lower', 'stop')),
+      done_by text not null,
+      done_at timestamptz not null default now(),
+      primary key (client_id, week, source, campaign),
+      foreign key (agency_id, client_id) references clients (agency_id, id) on delete cascade
+    );
+    alter table scores enable row level security;
+    alter table scores force row level security;
+    create policy tenant on scores
+      using (agency_id = app_agency() and app_client(client_id))
+      with check (agency_id = app_agency() and app_client(client_id));
+    grant select, insert, update, delete on scores to negsift_app;
+    `,
+  },
 ];

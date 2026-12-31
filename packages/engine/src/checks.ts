@@ -32,6 +32,7 @@ export interface TrackingDay {
   readonly orders: number;
   readonly analytics: number | null;
   readonly ads: number | null;
+  readonly meta: number | null;
 }
 export interface TrackingCheck {
   readonly from: Day;
@@ -39,6 +40,7 @@ export interface TrackingCheck {
   readonly orders: number;
   readonly analytics: number | null;
   readonly ads: number | null;
+  readonly meta: number | null;
   readonly days: readonly TrackingDay[];
   readonly findings: readonly Finding[];
 }
@@ -54,16 +56,18 @@ export function checkTracking(
   shop: ExtraOf<'orders'>,
   analytics: ExtraOf<'analytics'> | null,
   ads: ExtraOf<'conversions'> | null,
+  meta: ExtraOf<'meta'> | null = null,
 ): TrackingCheck | null {
   const real = shop.rows.filter((o) => !o.cancelled && !o.offline);
   const first = real.reduce((a, o) => (o.day < a ? o.day : a), real[0]?.day ?? '');
   const last = real.reduce((a, o) => (o.day > a ? o.day : a), first);
   if (!first) return null;
   // Only days that every file covers can be compared.
-  const from = [first, shop.from, analytics?.from, ads?.from]
+  const social = meta?.rows.some((r) => r.day !== null) ? meta : null;
+  const from = [first, shop.from, analytics?.from, ads?.from, social?.from]
     .filter((d): d is Day => !!d)
     .reduce((a, b) => (b > a ? b : a));
-  const to = [last, shop.to, analytics?.to, ads?.to]
+  const to = [last, shop.to, analytics?.to, ads?.to, social?.to]
     .filter((d): d is Day => !!d)
     .reduce((a, b) => (b < a ? b : a));
   const findings: Finding[] = [];
@@ -74,6 +78,7 @@ export function checkTracking(
       orders: 0,
       analytics: null,
       ads: null,
+      meta: null,
       days: [],
       findings: [
         {
@@ -114,6 +119,12 @@ export function checkTracking(
     (c) => c.day,
     (c) => c.milli / 1000,
   );
+  const claimed = social?.rows.filter((r) => inside(r.day)) ?? [];
+  const byMeta = count(
+    claimed,
+    (r) => r.day,
+    (r) => r.ordersMilli / 1000,
+  );
   const days: TrackingDay[] = Array.from({ length: spanDays(from, to) }, (_, i) => {
     const day = addDays(from, i);
     return {
@@ -121,6 +132,7 @@ export function checkTracking(
       orders: byOrders.get(day) ?? 0,
       analytics: dated ? (bySeen.get(day) ?? 0) : null,
       ads: ads ? (byAds.get(day) ?? 0) : null,
+      meta: social ? (byMeta.get(day) ?? 0) : null,
     };
   });
   const sum = (pick: (d: TrackingDay) => number | null): number =>
@@ -135,6 +147,8 @@ export function checkTracking(
   }
   if (analytics && seenTotal !== null)
     analyticsCounts(findings, seen, orders, seenTotal, dated, settled, currency);
+  const metaTotal = social ? sum((d) => d.meta) : null;
+  if (metaTotal !== null) metaCounts(findings, metaTotal, adsTotal, orders.length, settled);
   if (ads?.countedOn === 'click') {
     findings.push({
       id: 'by-click',
@@ -152,6 +166,7 @@ export function checkTracking(
       title: 'No fault found in the counts',
       detail: `${plural(orders.length, 'online order')} in the shop were compared with ${[
         adsTotal !== null && `${round(adsTotal)} in Google Ads`,
+        metaTotal !== null && `${round(metaTotal)} in Meta`,
         seenTotal !== null && `${round(seenTotal)} in Google Analytics`,
       ]
         .filter(Boolean)
@@ -164,9 +179,48 @@ export function checkTracking(
     orders: orders.length,
     analytics: seenTotal,
     ads: adsTotal,
+    meta: metaTotal,
     days,
     findings: inOrder(findings),
   };
+}
+
+/** Meta counts a sale after a view as well as after a click, so its number is a claim and not a count. */
+function metaCounts(
+  findings: Finding[],
+  total: number,
+  google: number | null,
+  orders: number,
+  settled: readonly TrackingDay[],
+): void {
+  if (total > orders * 1.05 && total - orders >= 3) {
+    findings.push({
+      id: 'meta-more',
+      level: 'fault',
+      title: 'Meta counts more sales than the shop had',
+      detail: `${round(total)} purchases against ${plural(orders, 'online order')}. The pixel and the Conversions API most likely both send every sale, without the same event ID.`,
+      fix: 'Send one event ID per order from both. Meta then keeps one of them.',
+    });
+  } else if (google !== null && total + google > orders * 1.05) {
+    findings.push({
+      id: 'both-claim',
+      level: 'look',
+      title: 'Google and Meta claim the same sales',
+      detail: `Together they count ${round(total + google)} sales, and the shop had ${orders}. Each counts a buyer who saw both. Adding up their reports makes ads look better than they are.`,
+      fix: 'Judge the total by "Shop and ads", which uses the shop\'s own orders.',
+    });
+  }
+  const usual = settled.length > 0 ? total / settled.length : 0;
+  const quiet = settled.filter((d) => d.orders > 0 && (d.meta ?? 0) === 0);
+  if (quiet.length > 0 && Math.exp(-usual * quiet.length) < 0.001) {
+    findings.push({
+      id: 'meta-silent',
+      level: 'fault',
+      title: `Meta recorded no sale on ${plural(quiet.length, 'day')}`,
+      detail: `The shop sold on all of them, and Meta usually records ${round(usual)} a day. The first was ${formatDay(quiet[0]?.day ?? '', false)}.`,
+      fix: 'Open Events Manager for that day and check the Purchase event.',
+    });
+  }
 }
 
 function adCounts(
@@ -400,7 +454,7 @@ const acosText = (n: Numbers): string =>
   n.salesMicros > 0 ? `${percent(n.costMicros / n.salesMicros)} ACOS` : 'no sales';
 
 /** What one order may cost, by the client's own target. */
-function mayCost(settings: ClientSettings, orderValue: number): number {
+export function mayCost(settings: ClientSettings, orderValue: number): number {
   const { goal } = settings;
   if (goal.kind === 'cpa') return goal.targetMicros;
   return orderValue * (goal.kind === 'acos' ? goal.target : 1 / goal.target);
@@ -597,30 +651,123 @@ export interface ShopWeek {
   readonly salesMicros: number;
   readonly orders: number;
   readonly adMicros: number;
+  /** The part of the ad spend that went to Meta. */
+  readonly metaMicros: number;
+  /** Buyers who had not ordered before in this export. Null when that can't be told yet. */
+  readonly newBuyers: number | null;
 }
+/** Everyone looks new at the start of an export. After this many days, a returning buyer has had time to show. */
+export const DAYS_TO_KNOW_BUYERS = 60;
+
 export function shopWeeks(
   shop: ExtraOf<'orders'>,
   spend: readonly { readonly week: Day; readonly micros: number }[],
+  meta: ExtraOf<'meta'> | null = null,
 ): ShopWeek[] {
-  const weeks = new Map<Day, { sales: number; orders: number }>();
+  const weeks = new Map<Day, { sales: number; orders: number; fresh: number }>();
+  const start = shop.rows.reduce((a, o) => (o.day < a ? o.day : a), shop.rows[0]?.day ?? '');
+  const tells = shop.rows.some((o) => typeof o.first === 'boolean');
   for (const o of shop.rows) {
     if (o.cancelled) continue;
     const at = weekStart(o.day);
-    const w = weeks.get(at) ?? { sales: 0, orders: 0 };
+    const w = weeks.get(at) ?? { sales: 0, orders: 0, fresh: 0 };
     w.sales += (o.goodsMicros ?? o.totalMicros) - Math.min(o.refundedMicros, o.totalMicros);
     w.orders++;
+    if (o.first) w.fresh++;
     weeks.set(at, w);
   }
   const ads = new Map<Day, number>();
   for (const s of spend) ads.set(s.week, (ads.get(s.week) ?? 0) + s.micros);
+  const social = new Map<Day, number>();
+  for (const r of meta?.rows ?? []) {
+    if (!r.day) continue;
+    const at = weekStart(r.day);
+    social.set(at, (social.get(at) ?? 0) + r.costMicros);
+  }
   // A week that only one side covers would show a false jump.
-  return [...weeks]
-    .filter(([week]) => ads.has(week))
-    .sort(([a], [b]) => (a < b ? -1 : 1))
-    .map(([week, w]) => ({
-      week,
-      salesMicros: w.sales,
-      orders: w.orders,
-      adMicros: ads.get(week) ?? 0,
-    }));
+  return (
+    [...weeks]
+      // With Meta in the sum, a week outside its file would look cheap.
+      .filter(([week]) =>
+        meta
+          ? social.has(week) && week >= (meta.from ?? week) && addDays(week, 6) <= (meta.to ?? week)
+          : ads.has(week),
+      )
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([week, w]) => ({
+        week,
+        salesMicros: w.sales,
+        orders: w.orders,
+        adMicros: (ads.get(week) ?? 0) + (social.get(week) ?? 0),
+        metaMicros: social.get(week) ?? 0,
+        newBuyers: tells && week >= addDays(start, DAYS_TO_KNOW_BUYERS) ? w.fresh : null,
+      }))
+  );
+}
+
+// Meta: which ads are wearing out
+
+export interface MetaCheck {
+  readonly findings: readonly Finding[];
+  readonly campaigns: readonly (Numbers & {
+    readonly campaign: string;
+    readonly verdict: Verdict;
+  })[];
+}
+
+/** Two rates of clicks per view that differ by more than chance. */
+const differs = (c1: number, n1: number, c2: number, n2: number): boolean => {
+  const p = (c1 + c2) / (n1 + n2);
+  return Math.abs(c1 / n1 - c2 / n2) / Math.sqrt(p * (1 - p) * (1 / n1 + 1 / n2)) > 3;
+};
+
+export function checkMeta(
+  file: ExtraOf<'meta'>,
+  settings: ClientSettings,
+  currency: string,
+): MetaCheck {
+  const whole = add(file.rows);
+  const findings: Finding[] = [];
+  const campaigns = [...Map.groupBy(file.rows, (r) => r.campaign)]
+    .map(([campaign, rows]) => {
+      const n = add(rows);
+      return { campaign, ...n, verdict: verdictOn(n, whole, settings) };
+    })
+    .sort((a, b) => b.costMicros - a.costMicros);
+  for (const c of campaigns) {
+    if (c.verdict !== 'loses') continue;
+    findings.push({
+      id: `meta-loses-${c.campaign}`,
+      level: 'fault',
+      title: `"${c.campaign}" misses the target`,
+      detail: `${show(c.costMicros, currency)} for ${plural(Math.round(c.ordersMilli / 1000), 'purchase')}, ${acosText(c)}. And that is by Meta's own count, which is generous.`,
+      fix: 'Lower its budget by 20% a week until it meets the target, or stop it.',
+      micros: c.costMicros,
+    });
+  }
+  // The same ad in its first and its latest half.
+  const dated = file.rows.filter((r) => r.day !== null && r.ad !== '');
+  for (const [key, rows] of Map.groupBy(dated, (r) => `${r.campaign}\u001f${r.ad}`)) {
+    const days = [...new Set(rows.map((r) => r.day ?? ''))].sort();
+    if (days.length < 14) continue;
+    const middle = days[Math.floor(days.length / 2)] ?? '';
+    const half = (late: boolean) => {
+      const part = rows.filter((r) => (r.day ?? '') >= middle === late);
+      return { ...add(part), views: part.reduce((n, r) => n + r.impressions, 0) };
+    };
+    const [old, now] = [half(false), half(true)];
+    if (old.views < 1000 || now.views < 1000) continue;
+    const [was, is] = [old.clicks / old.views, now.clicks / now.views];
+    if (is > was * 0.75 || !differs(old.clicks, old.views, now.clicks, now.views)) continue;
+    const [campaign = '', ad = ''] = key.split('\u001f');
+    findings.push({
+      id: `tired-${key}`,
+      level: 'look',
+      title: `"${ad}" is wearing out`,
+      detail: `${percent(was, 1)} of the people who saw it clicked at first, and ${percent(is, 1)} since ${formatDay(middle, false)}. It spent ${show(now.costMicros, currency)} in that time, in "${campaign}".`,
+      fix: 'Have a new picture or opening line ready, and swap it in beside this one.',
+      micros: now.costMicros,
+    });
+  }
+  return { findings: inOrder(findings), campaigns };
 }

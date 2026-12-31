@@ -71,6 +71,8 @@ export interface ClientSettings {
   readonly minClicksToBlock: number;
   /** Clicks this recent may still turn into orders, so they don't count as failures yet. */
   readonly settlingDays: number;
+  /** Budget for a calendar month, by ad account ID, or 'meta'. */
+  readonly budgets?: Readonly<Record<string, number>> | undefined;
 }
 
 export const DEFAULT_SETTINGS: ClientSettings = {

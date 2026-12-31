@@ -69,6 +69,7 @@ export const settings = z.object({
   maxBidRaise: z.number().min(0.05).max(0.6),
   minClicksToBlock: z.int().min(3).max(200),
   settlingDays: z.int().min(0).max(14),
+  budgets: z.record(z.string().max(40), micros).optional(),
 });
 export const newClient = z.object({
   name: z.string().trim().min(1, "Enter the client's name").max(120),
@@ -212,6 +213,7 @@ export const extra = z.object({
       refundedMicros: micros,
       cancelled: z.boolean(),
       offline: z.boolean(),
+      first: z.boolean().nullable().optional(),
     }),
     extraOf('analytics', {
       id: label,
@@ -221,6 +223,19 @@ export const extra = z.object({
     }),
     extraOf('conversions', { day, action: label, milli: micros, valueMicros: micros }).extend({
       countedOn: z.enum(['sale', 'click']),
+    }),
+    extraOf('meta', {
+      day: day.nullable(),
+      campaign: label,
+      ad: label,
+      impressions: micros,
+      ...numbers,
+    }),
+    extraOf('costs', {
+      product: label,
+      costMicros: micros,
+      feesMicros: micros.nullable(),
+      priceMicros: micros.nullable(),
     }),
     extraOf('campaigns', { campaign: label, type: label, costMicros: micros, ordersMilli: micros }),
     extraOf('placement', { campaign: label, placement: label, ...numbers }),
@@ -245,6 +260,13 @@ export const extra = z.object({
       ...numbers,
     }),
   ]),
+});
+export const score = z.object({
+  week: day,
+  source: z.string().min(1).max(40),
+  campaign: label,
+  step: z.enum(['raise', 'lower', 'stop']),
+  done: z.boolean(),
 });
 export const mapping = z.object({
   signature: z.string().min(1).max(5000),

@@ -22,6 +22,7 @@ export interface TrackingFiles {
   readonly analytics: SampleFile;
   readonly conversions: SampleFile;
   readonly campaigns: SampleFile;
+  readonly meta: SampleFile;
 }
 
 /**
@@ -33,6 +34,7 @@ export function trackingFiles(world: World, facts: readonly Fact[], last: Day): 
   const cur = account.currency;
   const rng = new Random(`tracking/${client.slug}`);
   const DAYS = 28;
+  const HISTORY = 150;
   const from = addDays(last, 1 - DAYS);
   const recent = facts.filter((f) => f.day >= from);
   const fromAds = Array.from({ length: DAYS }, () => 0);
@@ -44,6 +46,14 @@ export function trackingFiles(world: World, facts: readonly Fact[], last: Day): 
     }
   }
   const orders: string[][] = [];
+  const buyers: string[] = [];
+  /** Three in ten orders come from somebody who bought before. */
+  const buyer = (): string => {
+    if (buyers.length > 20 && rng.chance(0.3)) return rng.pick(buyers);
+    const next = `buyer${1000 + buyers.length * 7}@example.com`;
+    buyers.push(next);
+    return next;
+  };
   const seen: string[][] = [];
   const counted: string[][] = [];
   let number = 10_412;
@@ -53,9 +63,10 @@ export function trackingFiles(world: World, facts: readonly Fact[], last: Day): 
       1,
       sum(recent, (f) => f.ordersMilli),
     );
-  for (let d = 0; d < DAYS; d++) {
+  // Half a year of orders before that, so returning buyers can be told from new ones.
+  for (let d = -HISTORY; d < DAYS; d++) {
     const day = addDays(from, d);
-    const ads = fromAds[d] ?? 0;
+    const ads = d < 0 ? rng.int(5, 11) : (fromAds[d] ?? 0);
     let value = 0;
     for (let i = 0; i < ads + rng.int(11, 19); i++) {
       const id = `#${number++}`;
@@ -74,11 +85,14 @@ export function trackingFiles(world: World, facts: readonly Fact[], last: Day): 
         cash(total, cur),
         rng.chance(0.03) ? cash(total, cur) : '0.00',
         till ? 'pos' : 'web',
+        buyer(),
       ]);
+      if (d < 0) continue;
       if (cancelled || till || rng.chance(0.09)) continue;
       const twice = rng.chance(0.03) ? 2 : 1;
       seen.push([day, id, String(twice), cash(total * twice, cur)]);
     }
+    if (d < 0) continue;
     const silent = d >= 6 && d <= 8;
     const main = silent ? 0 : ads;
     counted.push([
@@ -103,6 +117,7 @@ export function trackingFiles(world: World, facts: readonly Fact[], last: Day): 
         'Total',
         'Refunded Amount',
         'Source',
+        'Email',
       ],
       ...orders,
     ]),
@@ -122,6 +137,7 @@ export function trackingFiles(world: World, facts: readonly Fact[], last: Day): 
       ],
       ...counted.map((r) => [...r, cur]),
     ]),
+    meta: metaFile(world, addDays(last, -69), 70, usual, last),
     campaigns: file(`${slug}-google-campaigns-${last}.csv`, [
       ['Campaign report'],
       [`${from} - ${last}`],
@@ -142,12 +158,60 @@ export function trackingFiles(world: World, facts: readonly Fact[], last: Day): 
   };
 }
 
+/** Meta ads for the same shop, in the layout of an Ads Manager export by day: a tired ad, and a campaign that costs too much. */
+function metaFile(world: World, from: Day, days: number, usual: number, last: Day): SampleFile {
+  const { client, account } = world;
+  const rng = new Random(`meta/${client.slug}`);
+  const ADS = [
+    // Campaign, ad, views a day, clicks per view, orders per click, price of a click, tired
+    ['Prospecting | Tea lovers', 'Morning cup, video', 5200, 0.016, 0.034, 0.26, true],
+    ['Prospecting | Tea lovers', 'Three tins, picture', 3100, 0.012, 0.036, 0.24, false],
+    ['Prospecting | Gift ideas', 'Gift box, carousel', 3600, 0.009, 0.008, 0.31, false],
+    ['Retargeting | Visitors', 'Still thinking?', 900, 0.024, 0.075, 0.33, false],
+  ] as const;
+  const rows: string[][] = [];
+  for (let d = 0; d < days; d++) {
+    for (const [campaign, ad, views, rate, sells, price, tired] of ADS) {
+      const impressions = rng.poisson(views * rng.spread(1, 0.12));
+      const worn = tired && d >= days / 2 ? 0.52 : 1;
+      const clicks = rng.poisson(impressions * rate * worn);
+      const bought = rng.poisson(clicks * sells * worn);
+      let value = 0;
+      for (let i = 0; i < bought; i++) value += usual * 1000 * rng.spread(1, 0.3);
+      rows.push([
+        addDays(from, d),
+        campaign,
+        ad,
+        String(impressions),
+        String(clicks),
+        cash(clicks * price * 1e6 * rng.spread(1, 0.1), account.currency),
+        bought === 0 ? '' : String(bought),
+        bought === 0 ? '' : cash(value, account.currency),
+      ]);
+    }
+  }
+  return file(`${client.slug}-meta-ads-${last}.csv`, [
+    [
+      'Day',
+      'Campaign name',
+      'Ad name',
+      'Impressions',
+      'Link clicks',
+      `Amount spent (${account.currency})`,
+      'Purchases',
+      'Purchases conversion value',
+    ],
+    ...rows,
+  ]);
+}
+
 export interface AmazonFiles {
   readonly placement: SampleFile;
   readonly products: SampleFile;
   readonly purchased: SampleFile;
   readonly share: SampleFile;
   readonly budget: SampleFile;
+  readonly costs: SampleFile;
 }
 
 /** Four weeks of Amazon's other reports: product pages that lose money, an item nobody wants, a campaign that stops early. */
@@ -292,6 +356,15 @@ export function amazonFiles(world: World, facts: readonly Fact[], last: Day): Am
           String(part < 0.2 ? rng.int(5, 11) : rng.int(1, 3)),
           ...cells(t.clicks, t.cost, t.orders),
         ];
+      }),
+    ]),
+    costs: file(`${client.slug}-product-costs.csv`, [
+      ['ASIN', 'Cost per item', 'Fees per unit', 'Price'],
+      ...items.map((asin, i) => {
+        const price = value * 1000;
+        // One item meets the ad target and still loses money, because it costs too much to make.
+        const part = i === 0 ? 0.66 : 0.24 + i * 0.03;
+        return [asin, cash(price * part, cur), cash(price * 0.21, cur), cash(price, cur)];
       }),
     ]),
     budget: file(`${slug}-budget-${last}.csv`, [

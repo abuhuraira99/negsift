@@ -5,6 +5,8 @@ import type {
   Day,
   Extra,
   ExtraKind,
+  CostRow,
+  MetaRow,
   Numbers,
   PlacementRow,
   ProductRow,
@@ -62,6 +64,24 @@ const NAMES = {
   inBudget: ['Average time in budget', 'Avg. time in budget', 'Time in budget'],
   missedSales: ['Estimated missed sales range min', 'Est. missed sales range min'],
   clicks: ['Clicks'],
+  email: ['Email', 'Customer email', 'Customer ID', 'Customer'],
+  metaSpend: ['Amount spent'],
+  metaAd: ['Ad name'],
+  metaClicks: ['Link clicks', 'Outbound clicks', 'Clicks (all)', 'Clicks'],
+  metaPurchases: ['Purchases', 'Website purchases', 'Meta purchases', 'Results'],
+  metaValue: [
+    'Purchases conversion value',
+    'Website purchases conversion value',
+    'Meta purchase conversion value',
+    'Purchase conversion value',
+  ],
+  metaDay: ['Day', 'Date', 'Reporting starts'],
+  metaEnd: ['Reporting ends'],
+  impressions: ['Impressions'],
+  item: ['ASIN', 'SKU', 'Variant SKU', 'Product', 'Product ID', 'Seller SKU'],
+  unitCost: ['Cost per item', 'Unit cost', 'Landed cost', 'COGS', 'Product cost', 'Cost of goods'],
+  unitFees: ['Fees', 'Fees per unit', 'Amazon fees', 'Marketplace fees'],
+  unitPrice: ['Price', 'Variant price', 'Selling price'],
   cost: ['Spend', 'Total cost', 'Cost'],
   orders: ['7 Day Total Orders (#)', '14 Day Total Orders (#)', 'Purchases', 'Orders'],
   sales: ['7 Day Total Sales', '14 Day Total Sales', 'Sales'],
@@ -75,6 +95,8 @@ const SIGNS: readonly {
   readonly needs: readonly (readonly Name[])[];
   readonly never?: readonly Name[];
 }[] = [
+  { kind: 'meta', needs: [['metaSpend'], ['campaign'], ['impressions']] },
+  { kind: 'costs', needs: [['item'], ['unitCost']], never: ['campaign', 'term', 'clicks'] },
   { kind: 'share', needs: [['term'], ['share'], ['campaign'], ['clicks']] },
   { kind: 'purchased', needs: [['purchasedAsin'], ['asin', 'sku'], ['otherOrders', 'orders']] },
   { kind: 'budget', needs: [['inBudget'], ['campaign']], never: ['term'] },
@@ -192,9 +214,22 @@ function build(
   };
   const sample = (names: readonly Name[]): string[] =>
     body.slice(0, 400).flatMap((c) => names.map((n) => text(c, n)).filter((v) => v !== ''));
-  const dateOrder = inferDateOrder(sample(['day', 'startDay'])) ?? 'mdy';
+  const dateOrder = inferDateOrder(sample(['day', 'startDay', 'metaDay'])) ?? 'mdy';
   const mark =
-    inferDecimalMark(sample(['cost', 'sales', 'total', 'subtotal', 'revenue', 'value'])) ?? '.';
+    inferDecimalMark(
+      sample([
+        'cost',
+        'sales',
+        'total',
+        'subtotal',
+        'revenue',
+        'value',
+        'metaSpend',
+        'metaValue',
+        'unitCost',
+        'unitPrice',
+      ]),
+    ) ?? '.';
   /** Null marks a cell that isn't a number, so the line can be left out and counted. */
   const amount = (cells: readonly string[], name: Name, places: number): number | null =>
     parseScaled(text(cells, name), mark, places);
@@ -232,7 +267,7 @@ function build(
   };
 
   const days = body.flatMap((c) =>
-    (['day', 'startDay', 'endDay'] as const).flatMap((n) => day(c, n) ?? []),
+    (['day', 'startDay', 'endDay', 'metaDay', 'metaEnd'] as const).flatMap((n) => day(c, n) ?? []),
   );
   const written = [...above, ...sample(['period'])]
     .flatMap((line) => [
@@ -258,6 +293,8 @@ function build(
   switch (kind) {
     case 'orders': {
       const seen = new Set<string>();
+      // Only used here, to tell a returning buyer from a new one. It isn't kept.
+      const buyers = new Map<string, string>();
       const rows = each<ShopOrder | 'again'>((c) => {
         const id = text(c, 'id');
         // Shopify writes one line per product and fills in the order only on the first.
@@ -268,6 +305,8 @@ function build(
         const refunded = amount(c, 'refunded', 6);
         if (id === '' || !at || total === null || refunded === null) return null;
         seen.add(id);
+        const buyer = text(c, 'email').toLowerCase();
+        if (buyer !== '') buyers.set(id, buyer);
         return {
           id,
           day: at,
@@ -279,8 +318,77 @@ function build(
           offline: /\bpos\b|draft|point of sale/i.test(text(c, 'source')),
         };
       }).filter((r) => r !== 'again');
-      return done({ ...base, kind, rows });
+      const met = new Set<string>();
+      const first = new Map<string, boolean>();
+      // Exports run from new to old or the other way round, so the days decide.
+      for (const o of rows.toSorted((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0))) {
+        const buyer = buyers.get(o.id);
+        if (!buyer || o.cancelled) continue;
+        first.set(o.id, !met.has(buyer));
+        met.add(buyer);
+      }
+      return done({
+        ...base,
+        kind,
+        rows: rows.map((o) => ({ ...o, first: first.get(o.id) ?? null })),
+      });
     }
+    case 'meta': {
+      // One line can cover a day or the whole report. Only days can be compared with the shop.
+      const daily = body.every(
+        (c) => !columns.has('metaEnd') || text(c, 'metaDay') === text(c, 'metaEnd'),
+      );
+      const plain = headers.some((h) => headerKey(h) === 'day');
+      return done({
+        ...base,
+        kind,
+        rows: each<MetaRow>((c) => {
+          const costMicros = amount(c, 'metaSpend', 6);
+          const clicks = amount(c, 'metaClicks', 0);
+          const ordersMilli = amount(c, 'metaPurchases', 3);
+          const salesMicros = amount(c, 'metaValue', 6);
+          const impressions = amount(c, 'impressions', 0);
+          if (
+            costMicros === null ||
+            clicks === null ||
+            ordersMilli === null ||
+            salesMicros === null ||
+            impressions === null ||
+            text(c, 'campaign') === ''
+          )
+            return null;
+          return {
+            day: daily || plain ? day(c, 'metaDay') : null,
+            campaign: text(c, 'campaign'),
+            ad: text(c, 'metaAd'),
+            impressions,
+            clicks,
+            costMicros,
+            ordersMilli,
+            salesMicros,
+          };
+        }),
+      });
+    }
+    case 'costs':
+      return done({
+        ...base,
+        kind,
+        rows: each<CostRow>((c) => {
+          const cost = amount(c, 'unitCost', 6);
+          const product = text(c, 'item');
+          // An empty cost is unknown. Zero would make the product look like pure profit.
+          if (cost === null || product === '' || isEmptyCell(text(c, 'unitCost'))) return null;
+          const known = (name: Name): number | null =>
+            columns.has(name) && !isEmptyCell(text(c, name)) ? amount(c, name, 6) : null;
+          return {
+            product,
+            costMicros: cost,
+            feesMicros: known('unitFees'),
+            priceMicros: known('unitPrice'),
+          };
+        }),
+      });
     case 'analytics':
       return done({
         ...base,

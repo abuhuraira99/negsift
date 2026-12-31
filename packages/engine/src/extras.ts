@@ -20,6 +20,8 @@ export interface ShopOrder {
   readonly cancelled: boolean;
   /** Made at a till or typed in by staff, so no website tag could have seen it. */
   readonly offline: boolean;
+  /** The buyer's first order in this export. Null when the export has nothing to tell buyers apart. */
+  readonly first?: boolean | null | undefined;
 }
 export interface Purchase {
   readonly id: string;
@@ -67,6 +69,21 @@ export interface BudgetRow extends Numbers {
   readonly missedSalesMicros: number | null;
 }
 
+/** One line of a Meta Ads Manager export. */
+export interface MetaRow extends Numbers {
+  readonly day: Day | null;
+  readonly campaign: string;
+  readonly ad: string;
+  readonly impressions: number;
+}
+/** What one unit costs the client. */
+export interface CostRow {
+  readonly product: string;
+  readonly costMicros: number;
+  readonly feesMicros: number | null;
+  readonly priceMicros: number | null;
+}
+
 interface Base {
   readonly from: Day | null;
   readonly to: Day | null;
@@ -88,6 +105,8 @@ export type Extra = Base &
     | { readonly kind: 'purchased'; readonly rows: readonly PurchasedRow[] }
     | { readonly kind: 'share'; readonly rows: readonly ShareRow[] }
     | { readonly kind: 'budget'; readonly rows: readonly BudgetRow[] }
+    | { readonly kind: 'meta'; readonly rows: readonly MetaRow[] }
+    | { readonly kind: 'costs'; readonly rows: readonly CostRow[] }
   );
 export type ExtraKind = Extra['kind'];
 export type ExtraOf<K extends ExtraKind> = Extract<Extra, { kind: K }>;
@@ -102,6 +121,8 @@ export const EXTRA_KINDS: readonly ExtraKind[] = [
   'purchased',
   'share',
   'budget',
+  'meta',
+  'costs',
 ];
 export const EXTRA_NAMES: Record<ExtraKind, string> = {
   orders: 'Shop orders',
@@ -113,6 +134,9 @@ export const EXTRA_NAMES: Record<ExtraKind, string> = {
   purchased: 'Amazon purchased product report',
   share: 'Amazon search term impression share',
   budget: 'Amazon budget report',
+  meta: 'Meta Ads Manager export',
+  costs: 'Product costs',
 };
-/** Orders and analytics describe the shop. The rest belong to one ad account. */
-export const forShop = (kind: ExtraKind): boolean => kind === 'orders' || kind === 'analytics';
+const SHOP: ReadonlySet<ExtraKind> = new Set(['orders', 'analytics', 'meta', 'costs']);
+/** These describe the whole client. The rest belong to one of the ad accounts. */
+export const forShop = (kind: ExtraKind): boolean => SHOP.has(kind);

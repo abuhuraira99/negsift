@@ -49,6 +49,7 @@ for (const [slug, platform, report, setup] of [
     put('amazon-purchased-product-report.csv', files.purchased.bytes);
     put('amazon-impression-share-report.csv', files.share.bytes);
     put('amazon-budget-report.csv', files.budget.bytes);
+    put('product-costs.csv', files.costs.bytes);
   }
   if (platform === 'google') {
     const files = trackingFiles(w, facts, last);
@@ -56,5 +57,6 @@ for (const [slug, platform, report, setup] of [
     put('google-analytics-purchases.csv', files.analytics.bytes);
     put('google-ads-conversions-by-day.csv', files.conversions.bytes);
     put('google-ads-campaign-report.csv', files.campaigns.bytes);
+    put('meta-ads-by-day.csv', files.meta.bytes);
   }
 }

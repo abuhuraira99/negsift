@@ -128,6 +128,7 @@ export async function getAudit(tx: Sql, clientId: string): Promise<Audit> {
     ...(checks.tracking?.findings.flatMap(fromFinding(1, 'Shop', currency)) ?? []),
     ...items,
     ...checks.amazon.flatMap((a) => a.findings.flatMap(fromFinding(3, a.label, a.currency))),
+    ...(checks.meta?.findings.flatMap(fromFinding(3, 'Meta', checks.meta.currency)) ?? []),
   ].sort((a, b) => a.week - b.week);
 
   const first = result.accounts.reduce(

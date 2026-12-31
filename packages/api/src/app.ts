@@ -34,6 +34,7 @@ import {
 import { checkLog, readLog, record } from './log.ts';
 import { createReport, getReport, listReports, updateReport } from './reports.ts';
 import { getResults } from './results.ts';
+import { getScorecard, markScore } from './scorecard.ts';
 import { createSample, currentSetup, nextReport } from './sample.ts';
 import { plantSeed } from './seed.ts';
 import type { Seed } from './seed.ts';
@@ -686,6 +687,15 @@ export function createApp(options: AppOptions): Hono<Env> {
     }),
   );
 
+  app.get('/api/clients/:client/scorecard', (c) =>
+    as(c, 'read', async (tx) => c.json(await getScorecard(tx, await clientOf(tx, c)))),
+  );
+  app.post('/api/clients/:client/scorecard', (c) =>
+    as(c, 'approve', async (tx, p) => {
+      await markScore(tx, p, await clientOf(tx, c), await body(c, check.score));
+      return c.json({ ok: true });
+    }),
+  );
   app.get('/api/clients/:client/audit', (c) =>
     as(c, 'read', async (tx) => c.json(await getAudit(tx, await clientOf(tx, c)))),
   );

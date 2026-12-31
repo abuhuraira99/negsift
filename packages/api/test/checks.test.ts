@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import type { Audit, Checks } from '../src/index.ts';
+import type { Audit, Checks, Scorecard } from '../src/index.ts';
 import { XlsxReader } from '../../formats/src/index.ts';
 import { addClient, importLines, line, signUp, start } from './helpers.ts';
 import type { Visitor } from './helpers.ts';
@@ -77,7 +77,14 @@ it('keeps one file of a kind, and works the checks out from what is there', asyn
   expect(checks.tracking).toMatchObject({ orders: 21, ads: null });
   // 58 of ads against 21 orders of 40, in one week.
   expect(checks.shop?.weeks).toEqual([
-    { week: '2026-11-30', orders: 18, salesMicros: 720_000_000, adMicros: 58_000_000 },
+    {
+      week: '2026-11-30',
+      orders: 18,
+      salesMicros: 720_000_000,
+      adMicros: 58_000_000,
+      metaMicros: 0,
+      newBuyers: null,
+    },
   ]);
   // Two daily lines of 25 against 30 that can be seen.
   expect(checks.pmax[0]?.campaigns[0]?.hiddenMicros).toBe(20_000_000);
@@ -131,6 +138,58 @@ it('finds every problem that was put into the demo files, and writes the audit a
   for (const sheet of book.sheets)
     for await (const batch of book.rows(sheet)) lines += batch.length;
   expect(lines).toBe(audit.items.length + 1);
+});
+
+it('scores each campaign, remembers what was done, and names what was missed', async () => {
+  const { clients } = await demo.get<{ clients: { id: string; name: string; settings: object }[] }>(
+    '/clients',
+  );
+  const kettle = clients.find((c) => c.name === 'Kettle & Wren');
+  const path = `/clients/${kettle?.id}/scorecard`;
+  const card = await demo.get<Scorecard>(path);
+  const gift = card.rows.find((r) => r.campaign === 'Prospecting | Gift ideas');
+  expect(gift).toMatchObject({ source: 'meta', step: 'stop', doneBy: null });
+  expect(card.missed.map((m) => m.campaign)).toContain('Prospecting | Gift ideas');
+  expect(card.rows.filter((r) => /brand/i.test(r.campaign)).every((r) => r.step === 'hold')).toBe(
+    true,
+  );
+  expect(card.pacing.find((p) => p.label === 'Amazon US')?.pace?.state).toBe('over');
+  expect(card.pacing.find((p) => p.source === 'meta')?.pace).toBeNull();
+
+  const mark = { week: card.week, source: 'meta', campaign: gift?.campaign, step: 'stop' };
+  await demo.post(path, { ...mark, done: true });
+  await demo.post(path, { ...mark, done: true });
+  const after = await demo.get<Scorecard>(path);
+  expect(after.rows.find((r) => r.campaign === gift?.campaign)?.doneBy).toBe('Rowan Ellery');
+  await demo.post(path, { ...mark, done: false });
+  expect(
+    (await demo.get<Scorecard>(path)).rows.find((r) => r.campaign === gift?.campaign)?.doneBy,
+  ).toBeNull();
+  expect(await demo.get(`/clients/${kettle?.id}/log/check`)).toMatchObject({ brokenAt: null });
+
+  // A budget set by hand is used at once.
+  const patched = await demo.call('PATCH', `/clients/${kettle?.id}`, {
+    settings: { ...kettle?.settings, budgets: { meta: 1_000_000_000 } },
+  });
+  expect(patched.status).toBe(200);
+  const now = await demo.get<Scorecard>(path);
+  expect(now.pacing.find((p) => p.source === 'meta')?.pace).not.toBeNull();
+  expect(now.pacing.find((p) => p.label === 'Amazon US')?.pace).toBeNull();
+});
+
+it('explains a change, reads Meta and works out what products leave', async () => {
+  const { clients } = await demo.get<{ clients: { id: string; name: string }[] }>('/clients');
+  const id = (name: string): string => clients.find((c) => c.name === name)?.id ?? '';
+  const kettle = await demo.get<Checks>(`/clients/${id('Kettle & Wren')}/checks`);
+  expect(kettle.changes.map((c) => c.label)).toEqual(['Amazon US', 'Google US']);
+  expect(kettle.changes[0]?.change.causes).toHaveLength(3);
+  expect(kettle.meta?.findings.some((f) => f.id.startsWith('tired-'))).toBe(true);
+  expect(kettle.tracking?.meta).toBeGreaterThan(0);
+  expect(kettle.shop?.weeks.every((w) => w.metaMicros > 0 && w.newBuyers !== null)).toBe(true);
+  const profit = kettle.amazon[0]?.profit;
+  expect(profit?.unknown).toEqual([]);
+  expect(profit?.products.some((p) => p.hidden)).toBe(true);
+  expect(profit?.products.some((p) => p.leftMicros > 0)).toBe(true);
 });
 
 it('has no audit before the first report', async () => {

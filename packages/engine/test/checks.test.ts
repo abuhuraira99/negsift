@@ -316,7 +316,21 @@ it('sets ad spend against everything the shop sold, week by week', () => {
     ],
   );
   expect(weeks).toEqual([
-    { week: '2026-11-02', salesMicros: 70_000_000, orders: 2, adMicros: 14_000_000 },
-    { week: '2026-11-09', salesMicros: 45_000_000, orders: 1, adMicros: 9_000_000 },
+    {
+      week: '2026-11-02',
+      salesMicros: 70_000_000,
+      orders: 2,
+      adMicros: 14_000_000,
+      metaMicros: 0,
+      newBuyers: null,
+    },
+    {
+      week: '2026-11-09',
+      salesMicros: 45_000_000,
+      orders: 1,
+      adMicros: 9_000_000,
+      metaMicros: 0,
+      newBuyers: null,
+    },
   ]);
 });

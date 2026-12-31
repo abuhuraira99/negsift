@@ -29,6 +29,7 @@ it('reads one Shopify order per number, without anything about the customer', as
       refundedMicros: 0,
       cancelled: false,
       offline: false,
+      first: true,
     },
     {
       id: '#1002',
@@ -38,6 +39,7 @@ it('reads one Shopify order per number, without anything about the customer', as
       refundedMicros: 0,
       cancelled: true,
       offline: false,
+      first: null,
     },
     {
       id: '#1003',
@@ -47,6 +49,7 @@ it('reads one Shopify order per number, without anything about the customer', as
       refundedMicros: 0,
       cancelled: false,
       offline: true,
+      first: null,
     },
   ]);
   expect(JSON.stringify(got)).not.toContain('example.com');
@@ -120,4 +123,45 @@ it('leaves bulk files alone, although they have placements and clicks too', asyn
       'Product,Entity,Operation,Campaign ID,Campaign name,Placement,Percentage,Impressions,Clicks,Spend,Orders,Sales\nSponsored Products,Bidding adjustment,,1,Beds,Placement top,20,10,2,1.00,0,0\n',
     ),
   ).toBeNull();
+});
+
+it('reads Meta by day, by period, and with other names for a purchase', async () => {
+  const daily = await read(
+    'Day,Campaign name,Ad name,Impressions,Link clicks,Amount spent (USD),Purchases,Purchases conversion value\n2026-12-01,Tea,Cup,"5,200",80,21.50,3,96.00\n2026-12-02,Tea,Cup,5100,70,20.00,,\n',
+  );
+  expect(daily?.extra).toMatchObject({ kind: 'meta', currency: 'USD', from: '2026-12-01' });
+  expect(daily?.extra.rows).toMatchObject([
+    { day: '2026-12-01', impressions: 5200, clicks: 80, costMicros: 21_500_000, ordersMilli: 3000 },
+    { day: '2026-12-02', ordersMilli: 0, salesMicros: 0 },
+  ]);
+  const period = await read(
+    'Campaign name,Impressions,Clicks (all),Amount spent (EUR),Website purchases,Website purchases conversion value,Reporting starts,Reporting ends\nTea,5000,80,21.50,3,96.00,2026-12-01,2026-12-31\n',
+  );
+  expect(period?.extra).toMatchObject({ currency: 'EUR', to: '2026-12-31', rows: [{ day: null }] });
+});
+
+it('reads product costs, and never takes an empty cost for zero', async () => {
+  const got = await read(
+    'ASIN,Cost per item,Fees per unit,Price\nB01,4.20,8.10,39.99\nB02,,8.10,39.99\n',
+  );
+  expect(got).toMatchObject({
+    skipped: 1,
+    extra: {
+      kind: 'costs',
+      rows: [{ product: 'B01', costMicros: 4_200_000, feesMicros: 8_100_000 }],
+    },
+  });
+});
+
+it('tells a returning buyer from a new one without keeping who it was', async () => {
+  const got = await read(
+    'Name,Email,Created at,Total\n#3,Ann@example.com,2026-12-03,10.00\n#2,bob@example.com,2026-12-02,10.00\n#1,ann@example.com,2026-12-01,10.00\n#0,,2026-12-01,10.00\n',
+  );
+  expect(got?.extra.rows.map((r) => ('first' in r ? r.first : 0))).toEqual([
+    false,
+    true,
+    true,
+    null,
+  ]);
+  expect(JSON.stringify(got)).not.toContain('example.com');
 });

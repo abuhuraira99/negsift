@@ -1,4 +1,4 @@
-import { addDays, DEFAULT_SETTINGS, weekStart } from '@negsift/engine';
+import { addDays, DEFAULT_SETTINGS, forShop, weekStart } from '@negsift/engine';
 import type { Day, Fact, Platform } from '@negsift/engine';
 import { readExtra, readStructure } from '@negsift/formats';
 import {
@@ -273,7 +273,7 @@ export async function createSample(
           const read = await readExtra(new Blob([file.bytes as BlobPart]));
           if (!read) throw new Error(`sample file was not readable: ${file.name}`);
           await saveExtra(tx, scopeOf('analyst', `${historyEnd}T19:05:00Z`), client.id, {
-            accountId: id,
+            accountId: forShop(read.extra.kind) ? null : id,
             fileName: file.name,
             extra: read.extra,
           });
@@ -292,6 +292,21 @@ export async function createSample(
               minConfidence: 0.95,
             }),
           ],
+        );
+      }
+      // A monthly budget for the first two clients, so the scorecard has a course to hold.
+      if (n < 2) {
+        const budgets = Object.fromEntries(
+          accounts.map(({ id }, i) => {
+            const month = lines
+              .filter((f) => f.account === id && f.day > addDays(historyEnd, -28))
+              .reduce((sum, f) => sum + f.costMicros, 0);
+            return [id, Math.round((month * (i === 0 ? 0.92 : 1.15)) / 1e7) * 1e7];
+          }),
+        );
+        await tx.query(
+          `update clients set settings = settings || jsonb_build_object('budgets', $2::jsonb) where id = $1`,
+          [client.id, JSON.stringify(budgets)],
         );
       }
       await runAnalysis(tx, scopeOf('analyst'), client.id, lines);

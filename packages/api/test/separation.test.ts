@@ -122,6 +122,12 @@ describe('another agency', () => {
       ['GET', `${c}/reports/${anns.report}`],
       ['PATCH', `${c}/reports/${anns.report}`, { publish: true }],
       ['GET', `${c}/checks`],
+      ['GET', `${c}/scorecard`],
+      [
+        'POST',
+        `${c}/scorecard`,
+        { week: '2026-12-07', source: 'meta', campaign: 'x', step: 'stop', done: true },
+      ],
       ['GET', `${c}/audit`],
       ['GET', `${c}/audit/fix-list`],
       ['DELETE', `${c}/extras/${anns.import}`],

@@ -1,10 +1,24 @@
-import { addDays, checkAmazon, checkTracking, forShop, isPmax, shopWeeks } from '@negsift/engine';
+import {
+  addDays,
+  checkAmazon,
+  checkMeta,
+  checkTracking,
+  explainChange,
+  forShop,
+  isPmax,
+  productProfit,
+  shopWeeks,
+} from '@negsift/engine';
 import type {
   AmazonCheck,
+  Change,
   Extra,
   ExtraKind,
   ExtraOf,
+  Numbers,
+  MetaCheck,
   PmaxCampaign,
+  Profit,
   ShopWeek,
   TrackingCheck,
 } from '@negsift/engine';
@@ -110,7 +124,19 @@ export interface Checks {
     readonly accountId: string;
     readonly label: string;
     readonly currency: string;
-  } & AmazonCheck)[];
+  } & AmazonCheck & { readonly profit: Profit | null })[];
+  readonly meta: ({ readonly currency: string } & MetaCheck) | null;
+  readonly changes: readonly {
+    readonly accountId: string;
+    readonly label: string;
+    readonly currency: string;
+    readonly from: string;
+    readonly middle: string;
+    readonly to: string;
+    readonly change: Change;
+    /** Searches of the second half that weren't there before, and never sold. */
+    readonly fresh: { readonly searches: number; readonly costMicros: number };
+  }[];
 }
 
 interface StoredExtra {
@@ -133,6 +159,8 @@ export async function getChecks(tx: Sql, clientId: string): Promise<Checks> {
     (stored.find((s) => s.kind === kind && s.account_id === account)?.data as
       ExtraOf<K> | undefined) ?? null;
   const orders = get('orders', null);
+  const meta = get('meta', null);
+  const costs = get('costs', null);
   // A shop can advertise from several Google accounts. The one with a conversions file is compared.
   const google = accounts.find((a) => get('conversions', a.id));
 
@@ -145,7 +173,8 @@ export async function getChecks(tx: Sql, clientId: string): Promise<Checks> {
        where f.client_id = $1 and a.currency = $2 and a.platform in ('google', 'microsoft') and f.days <= 7 and ${LIVE} group by 1`,
       [clientId, currency],
     );
-    shop = { currency, weeks: shopWeeks(orders, spend) };
+    const social = meta && (meta.currency ?? currency) === currency ? meta : null;
+    shop = { currency, weeks: shopWeeks(orders, spend, social) };
   }
 
   const pmax: Checks['pmax'][number][] = [];
@@ -204,7 +233,73 @@ export async function getChecks(tx: Sql, clientId: string): Promise<Checks> {
     });
   }
 
+  const changes: Checks['changes'][number][] = [];
+  for (const a of accounts) {
+    const [span] = await tx.query<{ last: string | null }>(
+      `select max(day + days - 1)::text as last from facts where account_id = $1 and ${LIVE}`,
+      [a.id],
+    );
+    if (!span?.last) continue;
+    const to = span.last;
+    const middle = addDays(to, -27);
+    const from = addDays(to, -55);
+    const rows = await tx.query<{
+      campaign: string;
+      late: boolean;
+      clicks: number;
+      cost: number;
+      orders: number;
+      sales: number;
+    }>(
+      `select campaign, day >= $3 as late, sum(clicks)::bigint as clicks, sum(cost_micros)::bigint as cost,
+         sum(orders_milli)::bigint as orders, sum(sales_micros)::bigint as sales
+       from facts where account_id = $1 and day >= $2 and (day >= $3 or day + days - 1 < $3) and ${LIVE} group by 1, 2`,
+      [a.id, from, middle],
+    );
+    const side = (campaign: string, late: boolean): Numbers => {
+      const r = rows.find((x) => x.campaign === campaign && x.late === late);
+      return {
+        clicks: Number(r?.clicks ?? 0),
+        costMicros: Number(r?.cost ?? 0),
+        ordersMilli: Number(r?.orders ?? 0),
+        salesMicros: Number(r?.sales ?? 0),
+      };
+    };
+    const change = explainChange(
+      [...new Set(rows.map((r) => r.campaign))].map((campaign) => ({
+        campaign,
+        before: side(campaign, false),
+        after: side(campaign, true),
+      })),
+    );
+    if (!change) continue;
+    const [fresh] = await tx.query<{ searches: number; cost: number }>(
+      `select count(*)::int as searches, coalesce(sum(cost), 0)::bigint as cost from (
+         select lower(term) as term, sum(cost_micros) as cost from facts
+         where account_id = $1 and day >= $2 and ${LIVE} group by 1
+         having min(day) >= $3 and sum(orders_milli) = 0) t`,
+      [a.id, from, middle],
+    );
+    changes.push({
+      accountId: a.id,
+      label: a.label,
+      currency: a.currency,
+      from,
+      middle,
+      to,
+      change,
+      fresh: { searches: fresh?.searches ?? 0, costMicros: Number(fresh?.cost ?? 0) },
+    });
+  }
+
   return {
+    changes,
+    meta: meta
+      ? {
+          currency: meta.currency ?? accounts[0]?.currency ?? 'USD',
+          ...checkMeta(meta, settings, meta.currency ?? accounts[0]?.currency ?? 'USD'),
+        }
+      : null,
     files: stored.map((s) => ({
       id: s.id,
       kind: s.kind,
@@ -216,7 +311,12 @@ export async function getChecks(tx: Sql, clientId: string): Promise<Checks> {
       at: s.at,
     })),
     tracking: orders
-      ? checkTracking(orders, get('analytics', null), google ? get('conversions', google.id) : null)
+      ? checkTracking(
+          orders,
+          get('analytics', null),
+          google ? get('conversions', google.id) : null,
+          meta,
+        )
       : null,
     shop,
     pmax,
@@ -226,6 +326,9 @@ export async function getChecks(tx: Sql, clientId: string): Promise<Checks> {
         accountId: a.id,
         label: a.label,
         currency: a.currency,
+        profit: ((ads) => (ads && costs ? productProfit(ads.rows, costs.rows, settings) : null))(
+          get('products', a.id),
+        ),
         ...checkAmazon(
           {
             placement: get('placement', a.id),
