@@ -3,6 +3,7 @@ import { FileDown, FileSpreadsheet, Trash2 } from 'lucide-react';
 import { useCallback, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link } from 'wouter';
+import { EXTRA_NAMES, forShop } from '@negsift/engine';
 import type { Platform } from '@negsift/engine';
 import { FIELD_NAMES, FORMATS, missingFields, REQUIRED } from '@negsift/formats';
 import type { Field } from '@negsift/formats';
@@ -65,8 +66,8 @@ function Drop({ onFiles }: { onFiles: (files: Iterable<File>) => void }): ReactN
     >
       <h1>Drop your reports here</h1>
       <p>
-        Search term reports and bulk files from Amazon, Walmart, Google and Microsoft. CSV, Excel or
-        zip.
+        Search term reports and bulk files from Amazon, Walmart, Google and Microsoft, and the shop
+        and Amazon reports for the checks. CSV, Excel or zip.
       </p>
       <Button kind="main" onClick={() => input.current?.click()}>
         <FileSpreadsheet size={19} aria-hidden />
@@ -108,10 +109,10 @@ function SampleFiles({
   };
   return (
     <section className="sheet fact">
-      <h2>No files at hand? Use next week's sample</h2>
+      <h2>No files at hand? Use next week's</h2>
       <p>
-        The sample shops keep trading. Searches you blocked and marked as uploaded are gone from
-        these reports.
+        The demo shops keep trading. Searches you blocked and marked as uploaded are gone from these
+        reports.
       </p>
       <div className="row" style={{ marginTop: '0.875rem' }}>
         {client.accounts.map((a) => (
@@ -189,7 +190,9 @@ function FileCard({
           Remove
         </Button>
       </div>
-      {query.data ? (
+      {query.data?.extra ? (
+        <ExtraFile client={client} file={file} read={query.data.extra} />
+      ) : query.data ? (
         <Prepared
           key={formatId}
           client={client}
@@ -207,6 +210,107 @@ function FileCard({
     </section>
   );
 }
+
+/** A file for the checks: named, counted, and added in one step. */
+function ExtraFile({
+  client,
+  file,
+  read,
+}: {
+  client: Client;
+  file: File;
+  read: NonNullable<Looked['extra']>;
+}): ReactNode {
+  const { extra, skipped } = read;
+  const refresh = useRefresh();
+  const platform = AMAZON.has(extra.kind) ? 'amazon' : 'google';
+  const fitting = client.accounts.filter(
+    (a) => a.platform === platform && (!extra.currency || a.currency === extra.currency),
+  );
+  const [accountId, setAccountId] = useState(fitting[0]?.id ?? '');
+  const [state, setState] = useState<'ready' | 'busy' | 'done'>('ready');
+  const [error, setError] = useState('');
+  const shop = forShop(extra.kind);
+  const store = async (): Promise<void> => {
+    setState('busy');
+    setError('');
+    try {
+      await api.post(`/clients/${client.id}/extras`, {
+        accountId: shop ? null : accountId,
+        fileName: file.name,
+        extra,
+      });
+      await refresh();
+      setState('done');
+    } catch (e) {
+      setError(messageOf(e));
+      setState('ready');
+    }
+  };
+  return (
+    <>
+      <p>
+        <b>{EXTRA_NAMES[extra.kind]}</b>, {plural(extra.rows.length, 'line')}
+        {extra.from && extra.to
+          ? `, ${formatDay(extra.from, false)} to ${formatDay(extra.to)}`
+          : ''}
+        . {extra.kind === 'orders' ? 'Names and addresses of customers are not read.' : ''}
+      </p>
+      {skipped > 0 && (
+        <Note tone="warn">{plural(skipped, 'line')} could not be read and will be left out.</Note>
+      )}
+      {!shop && fitting.length === 0 && (
+        <Note tone="bad">
+          This client has no {PLATFORM_SHORT[platform]} account
+          {extra.currency ? ` in ${extra.currency}` : ''} yet. Import its search term report first.
+        </Note>
+      )}
+      {!shop && fitting.length > 1 && (
+        <div className="choices">
+          <label className="field">
+            <span>Ad account</span>
+            <select
+              className="input"
+              value={accountId}
+              onChange={(e) => setAccountId(e.target.value)}
+            >
+              {fitting.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.label} ({a.currency})
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
+      {error && <Note tone="bad">{error}</Note>}
+      <div className="row">
+        {state === 'done' ? (
+          <Link href={`/c/${client.id}/checks`} className="btn main">
+            Open the checks
+          </Link>
+        ) : (
+          <Button
+            kind="main"
+            busy={state === 'busy'}
+            disabled={!shop && !accountId}
+            onClick={() => void store()}
+          >
+            Add to the checks
+          </Button>
+        )}
+      </div>
+    </>
+  );
+}
+
+const AMAZON: ReadonlySet<string> = new Set([
+  'placement',
+  'products',
+  'purchased',
+  'share',
+  'budget',
+]);
 
 function Prepared({
   client,
@@ -622,7 +726,7 @@ function Preview({
             <tr key={i}>
               {r.map((c, j) => (
                 <td key={j} className={used.has(j) ? undefined : 'soft'}>
-                  {c}
+                  {/^="(.*)"$/.exec(c)?.[1] ?? c}
                 </td>
               ))}
             </tr>

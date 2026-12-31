@@ -10,9 +10,9 @@ html {
   -webkit-text-size-adjust: 100%;
 }
 body {
-  font: 450 0.9375rem/1.45 var(--text);
+  font: 450 1rem/1.45 var(--text);
   color: var(--ink);
-  background: var(--shelf);
+  background: var(--ground);
   font-variant-numeric: tabular-nums;
   accent-color: var(--ink);
   caret-color: var(--red);
@@ -27,12 +27,13 @@ h2,
 h3 {
   font-family: var(--display);
   font-weight: 750;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.015em;
   line-height: 1.12;
   text-wrap: balance;
 }
 h1 {
-  font-size: 1.75rem;
+  font-size: 2.125rem;
+  font-weight: 800;
 }
 h2 {
   font-size: 1.25rem;
@@ -87,13 +88,8 @@ th {
   outline: 3px solid var(--ink);
   outline-offset: 2px;
 }
-.on-ink:focus-visible,
-.header :focus-visible {
+.on-ink :focus-visible {
   outline-color: var(--yellow);
-}
-.ticket :focus-visible,
-.pick:focus-visible {
-  outline-color: var(--on-yellow);
 }
 [hidden] {
   display: none !important;
@@ -115,9 +111,9 @@ th {
   height: auto;
   clip-path: none;
   padding: 0.6rem 1rem;
-  border-radius: 8px;
-  background: var(--ink);
-  color: var(--paper);
+  border-radius: 99px;
+  background: var(--act);
+  color: var(--on-act);
 }
 .soft {
   color: var(--soft);
@@ -144,16 +140,16 @@ th {
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  min-height: 40px;
-  padding: 0.5rem 1rem;
-  border-radius: 9px;
-  border: 1.5px solid var(--ink);
-  background: var(--paper);
+  min-height: 44px;
+  padding: 0.5rem 1.25rem;
+  border-radius: 99px;
+  border: 0;
+  background: var(--shelf);
   font-weight: 650;
   white-space: nowrap;
   text-decoration: none;
   transition:
-    transform 120ms var(--out),
+    transform 160ms var(--out),
     background-color 120ms ease;
 }
 .btn:active:not(:disabled) {
@@ -165,23 +161,22 @@ th {
   }
 }
 .btn.main {
-  background: var(--ink);
-  color: var(--paper);
+  background: var(--act);
+  color: var(--on-act);
 }
 @media (hover: hover) {
   .btn.main:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--ink), var(--paper) 18%);
+    background: color-mix(in srgb, var(--act), var(--red) 22%);
   }
 }
 .btn.plain {
-  border-color: transparent;
   background: none;
-  padding-inline: 0.625rem;
+  padding-inline: 0.75rem;
 }
 .btn.small {
-  min-height: 32px;
-  padding: 0.25rem 0.75rem;
-  font-size: 0.875rem;
+  min-height: 36px;
+  padding: 0.25rem 0.95rem;
+  font-size: 0.9375rem;
 }
 .btn:disabled {
   opacity: 0.45;
@@ -194,9 +189,8 @@ kbd {
   min-width: 1.35em;
   padding: 0.2rem 0.3rem;
   text-align: center;
-  border: 1.5px solid currentColor;
-  border-radius: 4px;
-  opacity: 0.75;
+  border-radius: 6px;
+  background: color-mix(in srgb, currentColor 16%, transparent);
 }
 @media (hover: none) {
   kbd {
@@ -222,10 +216,10 @@ kbd {
 }
 .input {
   width: 100%;
-  min-height: 40px;
-  padding: 0.5rem 0.75rem;
+  min-height: 44px;
+  padding: 0.5rem 1rem;
   border: 1.5px solid var(--edge);
-  border-radius: 9px;
+  border-radius: 16px;
   background: var(--paper);
 }
 textarea.input {
@@ -287,9 +281,9 @@ input[type='radio'] {
 .note {
   display: flex;
   gap: 0.75rem;
-  padding: 0.875rem 1rem;
-  border-radius: 10px;
-  background: var(--press);
+  padding: 1rem 1.25rem;
+  border-radius: 20px;
+  background: var(--paper);
   text-wrap: pretty;
 }
 .note svg {
@@ -305,7 +299,14 @@ input[type='radio'] {
 
 .sheet {
   background: var(--paper);
-  border-radius: 14px;
+  border-radius: 28px;
+  box-shadow: var(--shadow);
+}
+.sheet .note {
+  background: var(--shelf);
+}
+.sheet .note.warn {
+  background: var(--tint);
 }
 .stack {
   display: grid;
@@ -333,15 +334,27 @@ input[type='radio'] {
 }
 .table thead th {
   color: var(--soft);
-  font-size: 0.875rem;
-  border-bottom: 1.5px solid var(--ink);
+  font-size: 0.9375rem;
   white-space: nowrap;
+  padding-top: 1rem;
 }
 .table thead th.num {
   text-align: right;
 }
-.table tbody tr + tr > * {
-  border-top: 1px solid var(--line);
+.table tbody tr:nth-child(odd) > * {
+  background: color-mix(in srgb, var(--shelf) 62%, transparent);
+}
+.table tbody tr > :first-child {
+  border-radius: 16px 0 0 16px;
+}
+.table tbody tr > :last-child {
+  border-radius: 0 16px 16px 0;
+}
+.table tbody tr > :only-child {
+  border-radius: 16px;
+}
+.sheet.table-scroll {
+  padding: 0 0.75rem 0.75rem;
 }
 .table th[scope='row'] {
   font-weight: 650;
@@ -355,7 +368,7 @@ input[type='radio'] {
 
 /* Loading */
 .bone {
-  border-radius: 6px;
+  border-radius: 10px;
   background: var(--press);
   min-height: 1em;
   animation: breathe 1.4s ease-in-out infinite alternate;
@@ -378,7 +391,7 @@ dialog {
   padding: 0;
   color: var(--ink);
   background: var(--paper);
-  border-radius: 16px;
+  border-radius: 28px;
   width: min(560px, calc(100vw - 32px));
   max-height: min(86dvh, 900px);
   margin: auto;
@@ -396,18 +409,17 @@ dialog .top {
   display: flex;
   align-items: center;
   gap: 1rem;
-  padding: 1.125rem 1.25rem 0.75rem;
+  padding: 1.375rem 1.5rem 0.75rem;
 }
 dialog .middle {
   overflow: auto;
-  padding: 0.25rem 1.25rem 1.25rem;
+  padding: 0.25rem 1.5rem 1.5rem;
 }
 dialog .bottom {
   display: flex;
   justify-content: flex-end;
   gap: 0.75rem;
-  padding: 0.875rem 1.25rem;
-  border-top: 1px solid var(--line);
+  padding: 0.5rem 1.5rem 1.5rem;
 }
 dialog.wide {
   width: min(1080px, calc(100vw - 32px));
@@ -443,9 +455,9 @@ dialog.wide {
   gap: 1rem;
   padding: 0.7rem 0.75rem 0.7rem 1.1rem;
   min-height: 48px;
-  border-radius: 12px;
-  background: var(--ink);
-  color: var(--paper);
+  border-radius: 99px;
+  background: var(--act);
+  color: var(--on-act);
   font-weight: 550;
   box-shadow: 0 12px 32px -8px rgb(23 19 10 / 0.5);
 }

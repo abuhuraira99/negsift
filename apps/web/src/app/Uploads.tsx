@@ -426,7 +426,7 @@ function MarkUploaded({
           Results compare the days before this one with the days after it. Leave this until the
           platform has accepted the file.
           {sample &&
-            " The sample reports end on this day, so the sample pretends you uploaded it then. That way next week's report shows what changed."}
+            " The demo reports end on this day, so the upload is dated to it. That way next week's report shows what changed."}
         </small>
       </label>
     </Dialog>

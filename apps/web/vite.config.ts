@@ -36,6 +36,7 @@ export default defineConfig(({ mode }) => {
             : handler(level, log),
         input: {
           landing: resolve(import.meta.dirname, 'index.html'),
+          work: resolve(import.meta.dirname, 'work/index.html'),
           app: resolve(import.meta.dirname, 'app/index.html'),
         },
       },

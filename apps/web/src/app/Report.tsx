@@ -110,7 +110,7 @@ function Sheet({ client, saved, me }: { client: Client; saved: Saved; me: Me }):
         <header>
           <div className="report-brand">
             {d.logo ? <img src={d.logo} alt={d.agency} /> : <b>{d.agency}</b>}
-            {d.sample && <span className="sample-tag">Sample data</span>}
+            {d.sample && <span className="sample-tag">Demo client</span>}
           </div>
           <h1>{d.client}</h1>
           <p className="lede">

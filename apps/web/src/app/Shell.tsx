@@ -21,6 +21,7 @@ export const ROLE_LIST = ROLES;
 
 const PAGES = [
   ['', 'Review'],
+  ['checks', 'Checks'],
   ['import', 'Import'],
   ['uploads', 'Upload files'],
   ['results', 'Results'],
@@ -29,9 +30,15 @@ const PAGES = [
   ['settings', 'Settings'],
 ] as const;
 
-const isDark = (): boolean =>
-  (document.documentElement.dataset.theme ??
-    (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
+export const Logo = (): ReactNode => (
+  <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden>
+    <rect width="30" height="30" rx="10" fill="var(--red)" />
+    <path d="M9 22.5V13a6 6 0 0 1 12 0v9.5q0 1.5-1.5 1.5h-9Q9 24 9 22.5z" fill="#ffe23d" />
+  </svg>
+);
+
+/** Everyone starts in the light. The night is a choice, and it is remembered. */
+const isDark = (): boolean => document.documentElement.dataset.theme === 'dark';
 
 export function Shell({
   me,
@@ -53,7 +60,8 @@ export function Shell({
   const client = clients.find((c) => c.id === id);
   const person = me.person;
   const reader = person?.role === 'client';
-  const current = PAGES.some(([p]) => p === section) ? section : '';
+  const current =
+    section === 'audit' ? 'reports' : PAGES.some(([p]) => p === section) ? section : '';
   const waiting = (c: Client): number => (c.counts.open ?? 0) + (c.counts.recommended ?? 0);
 
   useEffect(() => {
@@ -101,6 +109,7 @@ export function Shell({
           Skip to content
         </a>
         <Link href="/" className="mark">
+          <Logo />
           Negsift
         </Link>
         {clients.length > 0 && (

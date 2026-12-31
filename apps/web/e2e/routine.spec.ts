@@ -92,7 +92,7 @@ test('the weekly routine, from queue to client report', async ({ page }) => {
   await expect(page.getByRole('status')).toContainText('Shared');
   await expect(page.locator('.report')).toContainText('A steady week.');
   await expect(page.locator('.report')).toContainText('not proof of the cause');
-  await expect(page.locator('.report')).toContainText('Sample data');
+  await expect(page.locator('.report')).toContainText('Demo client');
 
   await page.goto(`${APP}#/c/${id}/log`);
   await expect(page.getByText(/entries are intact/)).toBeVisible();
@@ -200,4 +200,53 @@ test('works on a phone', async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
   );
+});
+
+test('the checks: files are recognised, and each fault names its repair', async ({ page }) => {
+  await page.goto(`${APP}?go=tracking`);
+  await expect(page.getByRole('heading', { name: /Sales tracking has \d faults/ })).toBeVisible();
+  await expect(page.locator('.found')).toContainText('Every sale is counted twice in Google Ads');
+  await page.getByRole('button', { name: 'Show as a table' }).click();
+  await expect(page.locator('.lines table tbody tr')).toHaveCount(28);
+  await page.getByRole('button', { name: 'Performance Max' }).click();
+  await expect(page.getByText(/You can see the search behind \d+% of the spend/)).toBeVisible();
+
+  // A repaired export replaces the old one, and the fault is gone.
+  const base = page.url().replace(/\/checks.*/, '');
+  await page.goto(`${base}/import`);
+  const days = Array.from({ length: 28 }, (_, i) => new Date(Date.UTC(2026, 10, 30 + i)));
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'conversions.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(
+      `Day,Conversion action,Conversions (by conv. time),Conv. value (by conv. time),Currency code\n${days.map((d, i) => `${d.toISOString().slice(0, 10)},Purchase,5.00,${150 + (i % 5)}.00,USD`).join('\n')}\n`,
+    ),
+  });
+  await page.getByRole('button', { name: 'Add to the checks' }).click();
+  await page.getByRole('link', { name: 'Open the checks' }).click({ timeout: 60_000 });
+  await expect(page.getByRole('heading', { name: /Sales tracking/ })).toBeVisible();
+  await expect(page.locator('.found')).not.toContainText('counted twice');
+
+  await page.goto(`${base}/audit`);
+  await expect(page.getByRole('heading', { name: 'A plan for 30 days' })).toBeVisible();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Fix list for Excel' }).click();
+  expect((await download).suggestedFilename()).toMatch(/fix-list-.*\.xlsx$/);
+});
+
+test('the first visit shows the demo before its database is ready, in the light', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  // The database file never arrives. The screens don't need it.
+  await page.route('**/*.wasm', () => {});
+  await page.goto(APP);
+  await expect(page.getByRole('heading', { name: '6 clients' })).toBeVisible({ timeout: 5000 });
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe(
+    'rgb(255, 226, 61)',
+  );
+  await page.getByRole('link', { name: 'Harborline Pets', exact: true }).click();
+  await expect(page.locator('.decide h1')).toBeVisible();
+  await page.goto(`${page.url()}/results`);
+  await expect(page.locator('.result').first()).toBeVisible();
 });

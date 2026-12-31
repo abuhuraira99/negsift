@@ -3,7 +3,7 @@ import { measure } from '@negsift/sample';
 import type { Plant, Scores } from '@negsift/sample';
 
 /**
- * Scores the engine against planted problems and writes docs/measured/accuracy.md.
+ * Scores the engine against planted problems and writes .data/accuracy.md.
  * Seeds 1 to 10 were used while building the engine. These are not among them.
  */
 const SEEDS = Array.from({ length: 40 }, (_, i) => 3001 + i);
@@ -83,6 +83,6 @@ ${calibration.join('\n')}
 
 ${shorter.map((s) => `### ${s.weeks} weeks, ${s.result.accounts} accounts\n\n${table(s.result.engine)}`).join('\n\n')}
 `;
-mkdirSync('docs/measured', { recursive: true });
-writeFileSync('docs/measured/accuracy.md', text);
+mkdirSync('.data', { recursive: true });
+writeFileSync('.data/accuracy.md', text);
 console.log(text);

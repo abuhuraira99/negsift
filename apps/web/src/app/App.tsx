@@ -19,6 +19,8 @@ const Reports = lazy(() => import('./Reports.tsx'));
 const Report = lazy(() => import('./Report.tsx'));
 const Log = lazy(() => import('./Log.tsx'));
 const Settings = lazy(() => import('./Settings.tsx'));
+const Checks = lazy(() => import('./Checks.tsx'));
+const Audit = lazy(() => import('./Audit.tsx'));
 const Agency = lazy(() => import('./Agency.tsx'));
 
 /** If a screen breaks, the rest of the app stays usable and the person learns nothing was lost. */
@@ -79,9 +81,30 @@ export function App(): ReactNode {
   );
 }
 
+const OPENS: Record<string, readonly [client: string, page: string]> = {
+  review: ['Harborline Pets', ''],
+  results: ['Harborline Pets', '/results'],
+  uploads: ['Harborline Pets', '/uploads'],
+  report: ['Harborline Pets', '/reports'],
+  amazon: ['Harborline Pets', '/checks/amazon'],
+  tracking: ['Kettle & Wren', '/checks/tracking'],
+  pmax: ['Kettle & Wren', '/checks/pmax'],
+  shop: ['Kettle & Wren', '/checks/shop'],
+  audit: ['Kettle & Wren', '/audit'],
+};
+
 function SignedIn({ me }: { me: Me }): ReactNode {
   const clients = useClients();
-  const [path] = useLocation();
+  const [path, go] = useLocation();
+  // Links from the public pages open one screen of the demo, such as ?go=tracking.
+  const wanted = useRef(new URLSearchParams(location.search).get('go'));
+  useEffect(() => {
+    const place = OPENS[wanted.current ?? ''];
+    const client = clients.data?.find((c) => c.name === place?.[0]);
+    if (!place || !client) return;
+    wanted.current = null;
+    go(`/c/${client.id}${place[1]}`, { replace: true });
+  }, [clients.data, go]);
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [path]);
@@ -125,6 +148,12 @@ function SignedIn({ me }: { me: Me }): ReactNode {
             <Suspense>
               <Agency me={me} clients={clients.data ?? []} />
             </Suspense>
+          </Route>
+          <Route path="/c/:id/checks/:tab?">
+            {({ id, tab }) => page(id, (c) => <Checks client={c} tab={tab} />)}
+          </Route>
+          <Route path="/c/:id/audit">
+            {({ id }) => page(id, (c) => <Audit client={c} me={me} />)}
           </Route>
           <Route path="/c/:id/import">
             {({ id }) => page(id, (c) => <Import key={c.id} client={c} me={me} />)}

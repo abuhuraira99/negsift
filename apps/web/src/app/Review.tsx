@@ -19,8 +19,10 @@ import {
   sure,
   today,
 } from '../lib/format.ts';
+import { glow } from '../lib/lights.ts';
 import { canApprove } from '../lib/session.ts';
 import type { Client, Me } from '../lib/types.ts';
+import { Building } from '../ui/lights.tsx';
 import { Button, Dialog, isTyping, Loaded, useMedia, useToast } from '../ui/ui.tsx';
 import { Edit } from './Edit.tsx';
 import type { AdGroup } from './Edit.tsx';
@@ -371,7 +373,7 @@ function Desk({
             {client.accounts.length > 1 && (
               <select
                 className="input"
-                style={{ minHeight: 36, paddingBlock: '0.3rem' }}
+                style={{ minHeight: 40, paddingBlock: '0.3rem' }}
                 aria-label="Ad account"
                 value={account}
                 onChange={(e) => setAccount(e.target.value)}
@@ -454,6 +456,16 @@ function Desk({
           client={client}
           approver={approver}
           approved={approved}
+          todo={todo}
+          here={row?.id}
+          onGo={(id) => {
+            if (!shown.some((r) => r.id === id)) {
+              setFilter('all');
+              setSearch('');
+              setAccount('');
+            }
+            goTo(id);
+          }}
           onRemove={(id) => decide([id], { type: 'reopen' })}
         />
         {open === 'reject' && (
@@ -728,81 +740,132 @@ function Nothing({
   );
 }
 
+/** The most windows one building can hold and still be read. */
+const WINDOWS = 98;
+
 function Receipt({
   client,
   approver,
   approved,
+  todo,
+  here,
+  onGo,
   onRemove,
 }: {
   client: Client;
   approver: boolean;
   approved: readonly QueueRow[];
+  todo: readonly QueueRow[];
+  here: string | undefined;
+  onGo: (id: string) => void;
   onRemove: (id: string) => void;
 }): ReactNode {
-  const totals = new Map<string, number>();
-  for (const r of approved) {
-    const saves = r.kind === 'block' || r.kind === 'block_phrase' || r.kind === 'compete';
-    if (saves) totals.set(r.data.currency, (totals.get(r.data.currency) ?? 0) + r.weekly_micros);
-  }
+  const total = (rows: readonly QueueRow[]): [string, number][] => {
+    const sums = new Map<string, number>();
+    for (const r of rows)
+      if (WASTE.has(r.kind))
+        sums.set(r.data.currency, (sums.get(r.data.currency) ?? 0) + r.weekly_micros);
+    return [...sums];
+  };
+  const lights = useMemo(() => {
+    const all = [...todo, ...approved]
+      .sort((a, b) => Number(WASTE.has(b.kind)) - Number(WASTE.has(a.kind)) || byMoney(a, b))
+      .slice(0, WINDOWS)
+      // Every row keeps its window, so a light goes out where it was.
+      .sort((a, b) => (a.data.key < b.data.key ? -1 : 1));
+    const most = Math.max(...all.filter((r) => WASTE.has(r.kind)).map((r) => r.weekly_micros), 1);
+    return all.map((r) => ({
+      id: r.id,
+      state: r.status === 'approved' ? ('off' as const) : ('on' as const),
+      fill: glow(r.weekly_micros, most, WASTE.has(r.kind)),
+      title: `${r.subject}, ${cash(r.weekly_micros, r.data.currency)} a week`,
+    }));
+  }, [todo, approved]);
+  const on = total(todo);
+  const off = total(approved);
   return (
     <aside
-      className="pane receipt"
+      className="pane receipt side"
       data-empty={approved.length === 0}
       aria-label="Approved, not sent yet"
     >
-      <div className="items">
+      {lights.length > 0 && (
+        <Building
+          lights={lights}
+          chosen={here}
+          onChoose={onGo}
+          label={`${plural(todo.length, 'search', 'searches')} still on, ${approved.length} switched off`}
+        />
+      )}
+      <div className="sheet sum">
         <h2>
           {approved.length === 0
             ? 'Nothing approved yet'
             : `${plural(approved.length, 'change')} approved`}
         </h2>
-        {approved.length === 0 && (
-          <p className="soft">
-            What you approve lands here, ready for one upload file per account.
-          </p>
-        )}
-        <ul>
-          {approved.slice(0, 60).map((r) => (
-            <li key={r.id}>
-              <span className="clip" title={`${r.subject}. ${doing(r)}`}>
-                {r.subject}
-              </span>
-              <span>{cash(r.weekly_micros, r.data.currency)}</span>
-              {approver && (
-                <button
-                  type="button"
-                  aria-label={`Put ${r.subject} back in the queue`}
-                  title="Put back"
-                  onClick={() => onRemove(r.id)}
-                >
-                  <X size={15} aria-hidden />
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-        {approved.length > 60 && <p className="soft">And {approved.length - 60} more.</p>}
-      </div>
-      {approved.length > 0 && (
-        <>
-          <div>
-            {[...totals].map(([currency, micros]) => (
-              <div key={currency} className="total">
-                <span>Stops</span>
-                <span>{cash(micros, currency)}</span>
+        {(on.length > 0 || off.length > 0) && (
+          <div className="amounts" style={{ marginTop: '0.625rem' }}>
+            <div>
+              <b>
+                {on.map(([c, m]) => (
+                  <span key={c} style={{ all: 'unset', display: 'block' }}>
+                    {cash(m, c)}
+                  </span>
+                ))}
+                {on.length === 0 && 'None'}
+              </b>
+              <span>a week, still on</span>
+            </div>
+            {off.length > 0 && (
+              <div>
+                <b>
+                  {off.map(([c, m]) => (
+                    <span key={c} style={{ all: 'unset', display: 'block' }}>
+                      {cash(m, c)}
+                    </span>
+                  ))}
+                </b>
+                <span>switched off</span>
               </div>
-            ))}
-            {totals.size > 0 && (
-              <p className="soft explain" style={{ marginTop: '0.5rem' }}>
-                Weekly spend on blocked searches, going by the last eight weeks. Some of it may move
-                to other searches.
-              </p>
             )}
           </div>
-          <Link href={`/c/${client.id}/uploads`} className="btn main">
-            Make upload files
-          </Link>
-        </>
+        )}
+        {approved.length > 0 && (
+          <details>
+            <summary>What was approved</summary>
+            <ul>
+              {approved.slice(0, 60).map((r) => (
+                <li key={r.id}>
+                  <span className="clip" title={`${r.subject}. ${doing(r)}`}>
+                    {r.subject}
+                  </span>
+                  <span>{cash(r.weekly_micros, r.data.currency)}</span>
+                  {approver && (
+                    <button
+                      type="button"
+                      aria-label={`Put ${r.subject} back in the queue`}
+                      title="Put back"
+                      onClick={() => onRemove(r.id)}
+                    >
+                      <X size={15} aria-hidden />
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+            {approved.length > 60 && <p className="soft">And {approved.length - 60} more.</p>}
+            {off.length > 0 && (
+              <p className="soft" style={{ marginTop: '0.5rem' }}>
+                Weekly spend over the last eight weeks. Some of it may move to other searches.
+              </p>
+            )}
+          </details>
+        )}
+      </div>
+      {approved.length > 0 && (
+        <Link href={`/c/${client.id}/uploads`} className="btn main">
+          Make upload files
+        </Link>
       )}
     </aside>
   );

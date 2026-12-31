@@ -6,6 +6,8 @@ import { api } from '../lib/api.ts';
 import { cash, count, formatDay, PLATFORM_SHORT, plural } from '../lib/format.ts';
 import { useRefresh } from '../lib/session.ts';
 import type { Client, Me } from '../lib/types.ts';
+import { Building } from '../ui/lights.tsx';
+import type { Light } from '../lib/lights.ts';
 import { Button, Dialog, Loaded, messageOf, Note, Price } from '../ui/ui.tsx';
 
 const waiting = (c: Client): number => (c.counts.open ?? 0) + (c.counts.recommended ?? 0);
@@ -14,6 +16,21 @@ const lastDay = (c: Client): string | null =>
     (a, x) => (x.lastDay && (!a || x.lastDay < a) ? x.lastDay : a),
     null,
   );
+
+/** One window per few suggestions, so a long queue still fits on the street. Lit ones are waiting. */
+function windows(c: Client): Light[] {
+  const MOST = 60;
+  const open = waiting(c);
+  const done = (c.counts.approved ?? 0) + (c.counts.uploaded ?? 0);
+  const scale = Math.max(1, Math.ceil((open + done) / MOST));
+  const on = Math.ceil(open / scale);
+  return Array.from({ length: Math.max(5, on + Math.ceil(done / scale)) }, (_, i) => ({
+    id: String(i),
+    state: i < on ? ('on' as const) : ('off' as const),
+    fill: 'var(--lit)',
+    title: i < on ? 'Waiting for a decision' : 'Decided',
+  }));
+}
 
 export function Clients({
   query,
@@ -63,20 +80,40 @@ export function Clients({
                   </Button>
                 )}
               </div>
+              {clients.length > 1 && (
+                <div className="street">
+                  {clients.map((c) => (
+                    <Link key={c.id} href={`/c/${c.id}${c.accounts.length === 0 ? '/import' : ''}`}>
+                      <Building
+                        label={`${plural(waiting(c), 'suggestion')} waiting for ${c.name}`}
+                        columns={5}
+                        lights={windows(c)}
+                      />
+                      <span>
+                        <b className="clip">{c.name}</b>
+                        <small>
+                          {c.waste.length === 0
+                            ? 'No waste found'
+                            : `${cash(c.waste[0]?.micros ?? 0, c.waste[0]?.currency ?? 'USD')} a week${c.waste.length > 1 ? ' and more' : ''}`}
+                        </small>
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              )}
               {top && waste && waste.micros > 0 && (
                 <section className="ticket first-up">
                   <div>
-                    <p className="strong">Start here</p>
-                    <h2>{top.name}</h2>
-                    <p style={{ margin: '0.5rem 0 1.25rem' }}>
-                      {plural(waiting(top), 'suggestion')} to review. The price is what searches
-                      we'd stop are costing.
+                    <h2>Start with {top.name}</h2>
+                    <p style={{ margin: '0.4rem 0 1.125rem' }}>
+                      {plural(waiting(top), 'suggestion')} to review. The searches we'd switch off
+                      cost this much every week.
                     </p>
-                    <Link href={`/c/${top.id}`} className="btn">
+                    <Link href={`/c/${top.id}`} className="btn main">
                       Review {top.name}
                     </Link>
                   </div>
-                  <Price text={cash(waste.micros, waste.currency)} label="wasted a week" />
+                  <Price text={cash(waste.micros, waste.currency)} label="a week, for nothing" />
                 </section>
               )}
               {clients.length > 0 && (

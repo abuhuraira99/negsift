@@ -9,6 +9,7 @@ export default tseslint.config(
       'local/**',
       '**/dist/**',
       'apps/web/public/demo/**',
+      'apps/web/public/files/**',
       '**/node_modules/**',
       '**/.data/**',
     ],

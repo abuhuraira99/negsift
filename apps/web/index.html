@@ -6,16 +6,16 @@
     <title>Negsift: search term review for ad agencies</title>
     <meta
       name="description"
-      content="Reads search term reports from Amazon, Walmart, Google and Microsoft, ranks what to block or change with the evidence, and writes the upload files and the client report."
+      content="Reads search term reports from Amazon, Walmart, Google and Microsoft Ads, finds the searches that cost money without selling, checks sales tracking, and writes the upload files and the client report."
     />
     <meta name="page-type" content="software" />
     <meta name="site-kind" content="software" />
-    <meta name="theme-color" content="#d6140a" />
+    <meta name="theme-color" content="#ffe23d" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Negsift: search term review for ad agencies" />
     <meta
       property="og:description"
-      content="What to block, promote or rebid across Amazon, Walmart, Google and Microsoft, with the evidence and the files to upload."
+      content="You pay for every search. Some never buy. Find them across Amazon, Walmart, Google and Microsoft Ads, and switch them off."
     />
     <meta property="og:image" content="https://negsift.pages.dev/share.jpg" />
     <meta property="og:url" content="https://negsift.pages.dev/" />
@@ -23,332 +23,373 @@
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="./src/styles/landing.css" />
+    <script>
+      // Before the first paint, so the page never flashes. Everyone starts in the light.
+      try {
+        if (localStorage.getItem('negsift-theme') === 'dark')
+          document.documentElement.dataset.theme = 'dark';
+      } catch {}
+    </script>
   </head>
   <body>
+    <a class="skip-link" href="#top">Skip to content</a>
     <header class="nav">
-      <div class="wrap">
-        <a class="skip-link" href="#top">Skip to content</a>
-        <a class="mark" href="./">Negsift</a>
-        <nav aria-label="Page">
-          <a href="#evidence">Evidence</a>
-          <a href="#queue">Queue</a>
-          <a href="#routine">Routine</a>
-          <a href="#files">Files</a>
-          <a href="#accuracy">Accuracy</a>
-          <a href="#questions">Questions</a>
-        </nav>
-        <a class="btn btn--primary nav__go" href="./app/">Open the sample</a>
-      </div>
+      <a class="mark" href="./"
+        ><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
+          <rect width="30" height="30" rx="10" fill="#d9240f" />
+          <path
+            d="M9 22.5V13a6 6 0 0 1 12 0v9.5q0 1.5-1.5 1.5h-9Q9 24 9 22.5z"
+            fill="#ffe23d"
+          /></svg
+        >Negsift</a
+      >
+      <nav aria-label="Page" id="pages">
+        <a href="#run">Run it live</a>
+        <a href="#checks">What it checks</a>
+        <a href="#files">Files</a>
+        <a href="#team">For teams</a>
+        <a href="./work/">Work with me</a>
+      </nav>
+      <button
+        class="day"
+        type="button"
+        aria-pressed="false"
+        aria-label="Night colours"
+        title="Day or night"
+      >
+        <svg
+          width="20"
+          height="20"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z" />
+        </svg>
+      </button>
+      <button class="menu-button" type="button" aria-expanded="false" aria-controls="pages">
+        Menu
+      </button>
+      <a class="btn btn--primary nav__go" href="./app/">Open the tool</a>
     </header>
 
     <main id="top" tabindex="-1">
-      <section class="hero" data-enter>
-        <div class="wrap">
-          <div class="hero-text">
-            <h1>Search term review for ad agencies</h1>
-            <p class="hero__lead">
-              Drop in the reports from Amazon, Walmart, Google and Microsoft. Negsift ranks what to
-              block, promote or rebid, shows its evidence, and writes the files you upload.
-            </p>
-            <div class="btn-row">
-              <a class="btn btn--primary" href="./app/">Open the sample</a>
-              <a class="btn btn--secondary" href="#accuracy">See the accuracy</a>
-            </div>
-            <p class="small">
-              Runs in your browser with six invented shops. No sign-up. Files you import stay on
-              your computer.
-            </p>
+      <section class="hero">
+        <div class="hero__say">
+          <h1>You pay for every search. Some never buy.</h1>
+          <p class="lead">
+            Negsift reads the search term reports of Amazon, Walmart, Google and Microsoft Ads. It
+            finds the searches that cost money without selling, and writes the files that switch
+            them off.
+          </p>
+          <div class="btn-row">
+            <a class="btn btn--primary" href="#run">Run it live</a>
+            <a class="btn" href="./app/">Open the whole tool</a>
           </div>
-          <picture>
-            <source
-              media="(max-width: 700px)"
-              srcset="./shots/review-phone.webp"
-              width="390"
-              height="560"
-            />
-            <img
-              class="shot hero__shot"
-              src="./shots/review.webp"
-              width="1440"
-              height="900"
-              alt="The review queue. A yellow ticket suggests blocking a search, with its weekly cost, the reason and Approve, Reject and Later buttons."
-              fetchpriority="high"
-            />
-          </picture>
+        </div>
+        <div class="hero__show">
+          <svg
+            id="house"
+            role="img"
+            aria-label="A building where every window is a search an advertiser pays for. Lit ones cost money and don't sell."
+          ></svg>
+          <div class="sheet sign" id="sign" role="status">
+            <b id="sign-search">"dog bed emoji"</b>
+            <span id="sign-text">260 clicks, nobody bought, $32.31 a week</span>
+            <button class="btn btn--primary btn--small" type="button" id="switch">
+              Switch it off
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="run">
+        <h2>Run it on a report, right here</h2>
+        <p class="under">
+          Pick a file or drop your own. Everything happens in your browser, and nothing is sent
+          anywhere.
+        </p>
+        <div class="sheet run">
+          <div class="run__pick">
+            <div class="pills" role="group" aria-label="Report to run">
+              <button type="button" data-file="amazon-search-term-report.csv">Amazon</button>
+              <button type="button" data-file="walmart-keyword-report.csv">Walmart</button>
+              <button type="button" data-file="google-search-terms-report.csv">Google</button>
+              <button type="button" data-file="microsoft-search-term-report.csv">Microsoft</button>
+            </div>
+            <label class="btn">
+              Use your own report
+              <input type="file" id="own" accept=".csv,.tsv,.txt,.xlsx,.zip" />
+            </label>
+          </div>
+          <div id="result" class="run__result" aria-live="polite">
+            <p class="run__wait">Choose a report to start.</p>
+          </div>
         </div>
       </section>
 
       <section class="section" id="evidence">
-        <div class="wrap">
-          <h2>Ten clicks without a sale prove very little</h2>
-          <div class="split">
-            <div class="words">
-              <p>
-                If one click in ten usually buys, ten clicks with no order still happen about one
-                time in three. A fixed click limit blocks those searches anyway.
-              </p>
-              <p>
-                Negsift weighs every search against that client's own margin and order history. It
-                says how sure it is, and leaves thin data on a watch list.
-              </p>
-              <p class="small">The panel runs the same code as the product. Move the sliders.</p>
+        <div class="two">
+          <div>
+            <h2>Ten clicks without a sale prove very little</h2>
+            <p class="under">
+              If one click in ten usually buys, ten clicks with no order still happen about one time
+              in three. A fixed click limit switches those searches off anyway.
+            </p>
+            <p class="under">
+              Negsift weighs each search against how that shop sells and what an order may cost. It
+              says how sure it is, and leaves thin data on a watch list.
+            </p>
+          </div>
+          <form class="sheet try" id="try" aria-label="How sure is a search to lose money">
+            <label for="clicks">
+              <span>Clicks with no order <output id="clicks-out">10</output></span>
+              <input type="range" id="clicks" min="1" max="120" value="10" />
+            </label>
+            <label for="usual">
+              <span
+                >Orders this shop usually gets from 100 clicks
+                <output id="usual-out">10</output></span
+              >
+              <input type="range" id="usual" min="1" max="20" value="10" />
+            </label>
+            <label for="need">
+              <span
+                >Orders it needs from 100 clicks to break even
+                <output id="need-out">7</output></span
+              >
+              <input type="range" id="need" min="1" max="20" value="7" />
+            </label>
+            <div class="answer" role="status">
+              <strong id="sure">&nbsp;</strong>
+              <span id="advice">Move the sliders</span>
             </div>
-            <form class="try" id="try" aria-label="How sure is a search to lose money">
-              <label for="clicks">
-                <span>Clicks with no order <output id="clicks-out">10</output></span>
-                <input type="range" id="clicks" min="1" max="120" value="10" />
-              </label>
-              <label for="usual">
-                <span
-                  >Orders this shop usually gets from 100 clicks
-                  <output id="usual-out">10</output></span
-                >
-                <input type="range" id="usual" min="1" max="20" value="10" />
-              </label>
-              <label for="need">
-                <span
-                  >Orders it needs from 100 clicks to break even
-                  <output id="need-out">7</output></span
-                >
-                <input type="range" id="need" min="1" max="20" value="7" />
-              </label>
-              <div class="answer" role="status">
-                <strong id="sure">–</strong>
-                <span id="advice">Loading the panel</span>
-              </div>
-            </form>
-          </div>
+          </form>
         </div>
       </section>
 
-      <section class="section section--shelf" id="queue">
-        <div class="wrap">
-          <h2>A review queue made for the keyboard</h2>
-          <p class="under">
-            A approves, R rejects with a reason, U takes it back. Pick a whole batch in the table,
-            and open any number down to the file and row it came from.
-          </p>
-          <img
-            class="shot wide"
-            src="./shots/table.webp"
-            width="1440"
-            height="620"
-            loading="lazy"
-            alt="All suggestions in one table with clicks, orders, ACOS, weekly money and how sure the tool is. Approved changes collect in a list on the right."
-          />
-        </div>
-      </section>
-
-      <section class="section section--two" id="routine">
-        <div class="wrap">
-          <h2>One weekly routine, from report to report</h2>
-          <div class="steps">
-            <article>
-              <img
-                class="shot"
-                src="./shots/import.webp"
-                width="1180"
-                height="708"
-                loading="lazy"
-                alt="A dropped report, recognised as an Amazon unified export, with its columns previewed."
-              />
-              <h3>Imports the report</h3>
-              <p>
-                It finds the platform, the header row and the currency by itself. Lines it can't
-                read are listed with their row number and the reason.
-              </p>
-            </article>
-            <article>
-              <img
-                class="shot"
-                src="./shots/uploads.webp"
-                width="1180"
-                height="708"
-                loading="lazy"
-                alt="The upload file for Amazon, listing each block and bid change before and after."
-              />
-              <h3>Writes the upload file</h3>
-              <p>
-                One file per ad account, checked against that platform's rules, with an undo file
-                where the platform allows it.
-              </p>
-            </article>
-            <article>
-              <img
-                class="shot"
-                src="./shots/results.webp"
-                width="1180"
-                height="708"
-                loading="lazy"
-                alt="Weekly spend on each changed search before and after the upload."
-              />
-              <h3>Compares the next report</h3>
-              <p>
-                Every change shows equal periods before and after. It reports what followed the
-                change and never claims to know the cause.
-              </p>
-            </article>
-            <article>
-              <img
-                class="shot"
-                src="./shots/report.webp"
-                width="780"
-                height="468"
-                loading="lazy"
-                alt="The client report, opening with what was cut off and what it used to cost."
-              />
-              <h3>Prints the client report</h3>
-              <p>
-                Your logo, what was wasted, what changed, why, and what happened next. Read it as a
-                page or save it as a PDF.
-              </p>
-            </article>
-          </div>
-        </div>
-      </section>
-
-      <section class="section section--shelf" id="files">
-        <div class="wrap">
-          <h2>Reports it reads and files it writes</h2>
-          <p class="under">
-            Amazon stops new reports on its old pages on 18 January 2027 and closes them on 31
-            January. Both the old and the new export work here.
-          </p>
-          <div class="table-box" tabindex="0" role="region" aria-label="Platforms">
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">Platform</th>
-                  <th scope="col">Reads</th>
-                  <th scope="col">Writes</th>
-                  <th scope="col">Where it stops</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <th scope="row">Amazon Ads</th>
-                  <td>Old and unified search term reports, bulk files</td>
-                  <td>Bulk file with negatives, bids and new keywords</td>
-                  <td>Needs your bulk file first, for Amazon's own IDs</td>
-                </tr>
-                <tr>
-                  <th scope="row">Walmart Connect</th>
-                  <td>Keyword and item keyword reports, bulk operations files</td>
-                  <td>Bulk file with bids and new keywords</td>
-                  <td>
-                    Walmart publishes no upload file for negatives, so you get a list to paste
-                  </td>
-                </tr>
-                <tr>
-                  <th scope="row">Google Ads</th>
-                  <td>Search terms report, Ads Editor exports</td>
-                  <td>Ads Editor file with negatives, bids and new keywords</td>
-                  <td>Bids only matter in Manual CPC campaigns</td>
-                </tr>
-                <tr>
-                  <th scope="row">Microsoft Advertising</th>
-                  <td>Search term report, bulk downloads</td>
-                  <td>Bulk file with negatives, bids and new keywords</td>
-                  <td>Microsoft's web upload needs an account manager</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-
-      <section class="section" id="accuracy">
-        <div class="wrap">
-          <h2>Accuracy, measured on 520 sample accounts</h2>
-          <p class="under">
-            Each account is invented and has problems planted in it. Every search has a hidden true
-            order rate, so a mistake can be counted. None of these accounts were used to build the
-            tool.
-          </p>
-          <div class="table-box" tabindex="0" role="region" aria-label="Accuracy">
-            <table class="big">
-              <thead>
-                <tr>
-                  <th scope="col">Way of choosing what to block</th>
-                  <th scope="col">Planted waste found</th>
-                  <th scope="col">Searches it would block</th>
-                  <th scope="col">Blocked by mistake</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr class="ours">
-                  <th scope="row">Negsift</th>
-                  <td>66%</td>
-                  <td>2,686</td>
-                  <td>2.6%</td>
-                </tr>
-                <tr>
-                  <th scope="row">20 clicks and no order</th>
-                  <td>85%</td>
-                  <td>8,496</td>
-                  <td>27.8%</td>
-                </tr>
-                <tr>
-                  <th scope="row">10 clicks and no order</th>
-                  <td>85%</td>
-                  <td>21,911</td>
-                  <td>31.9%</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <p>
-            The click limits find more waste. They also block about one good search for every two or
-            three bad ones. Negsift needs history to work: with two weeks of data instead of eight,
-            it finds 5% of the planted waste. The rest waits on the watch list.
-          </p>
-        </div>
-      </section>
-
-      <section class="section section--shelf" id="questions">
-        <div class="wrap">
-          <h2>Questions about access, data and limits</h2>
-          <dl class="faq">
+      <section class="section" id="checks">
+        <h2>Seven jobs of an ads team, in one place</h2>
+        <div class="jobs">
+          <a class="sheet job job--wide" href="./app/?go=review">
+            <img
+              src="./shots/review.webp"
+              width="1440"
+              height="900"
+              loading="lazy"
+              alt="The review queue with one search, its evidence, and the building of windows beside it"
+            />
             <div>
-              <dt>Does it change anything in my ad account?</dt>
+              <h3>Review what to block, keep, promote or rebid</h3>
+              <p>
+                One search at a time or the whole list as a table. Keyboard, undo, and the lines
+                behind every number.
+              </p>
+            </div>
+          </a>
+          <a class="sheet job" href="./app/?go=tracking">
+            <img
+              src="./shots/tracking.webp"
+              width="1440"
+              height="900"
+              loading="lazy"
+              alt="Orders a day from the shop, Google Ads and Google Analytics on one chart, with the faults listed"
+            />
+            <div>
+              <h3>Check that sales tracking works</h3>
+              <p>Finds sales counted twice, silent days, missing orders and wrong values.</p>
+            </div>
+          </a>
+          <a class="sheet job" href="./app/?go=pmax">
+            <img
+              src="./shots/pmax.webp"
+              width="1440"
+              height="900"
+              loading="lazy"
+              alt="A Performance Max campaign, with the spend that has a search behind it and the part that is hidden"
+            />
+            <div>
+              <h3>Look inside Performance Max</h3>
+              <p>
+                Its searches go through the same review. The hidden share of the spend is shown.
+              </p>
+            </div>
+          </a>
+          <a class="sheet job" href="./app/?go=amazon">
+            <img
+              src="./shots/amazon.webp"
+              width="1440"
+              height="900"
+              loading="lazy"
+              alt="Things to fix on an Amazon account, from placements, products and budgets"
+            />
+            <div>
+              <h3>Read Amazon's deeper reports</h3>
+              <p>Placements, products, impression share and budgets, each with the next step.</p>
+            </div>
+          </a>
+          <a class="sheet job" href="./app/?go=audit">
+            <img
+              src="./shots/audit.webp"
+              width="1440"
+              height="900"
+              loading="lazy"
+              alt="The first page of an account audit"
+            />
+            <div>
+              <h3>Write the audit and a 30-day plan</h3>
+              <p>A page to send, a fix list for Excel, and a short message for Slack.</p>
+            </div>
+          </a>
+          <a class="sheet job" href="./app/?go=results">
+            <img
+              src="./shots/results.webp"
+              width="1440"
+              height="900"
+              loading="lazy"
+              alt="Weekly spend on each search before and after it was blocked"
+            />
+            <div>
+              <h3>Compare before and after</h3>
+              <p>Equal periods on both sides of every change, and a client report to print.</p>
+            </div>
+          </a>
+          <a class="sheet job" href="./app/?go=shop">
+            <img
+              src="./shots/shop.webp"
+              width="1440"
+              height="900"
+              loading="lazy"
+              alt="Weekly shop sales with the ad spend inside each column"
+            />
+            <div>
+              <h3>Set ads against all sales</h3>
+              <p>What Google and Microsoft ads together take from everything the shop sells.</p>
+            </div>
+          </a>
+        </div>
+      </section>
+
+      <section class="section" id="files">
+        <h2>Files it reads and writes</h2>
+        <p class="under">
+          Amazon stops new reports on its old pages on 18 January 2027 and closes them on 31
+          January. Both the old and the new exports work here. Download any of these to see the
+          layout.
+        </p>
+        <div class="sheet table-box" tabindex="0" role="region" aria-label="Platforms">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Platform</th>
+                <th scope="col">Reads</th>
+                <th scope="col">Writes</th>
+                <th scope="col">Files</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Amazon Ads</th>
+                <td>
+                  Search term reports, old and new, bulk files, placement, product, impression share
+                  and budget reports
+                </td>
+                <td>Bulk file with negatives, bids and new keywords, and an undo file</td>
+                <td>
+                  <a href="./files/amazon-search-term-report.csv" download>Search terms</a>
+                  <a href="./files/amazon-bulk-file.xlsx" download>Bulk file</a>
+                  <a href="./files/amazon-placement-report.csv" download>Placements</a>
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">Walmart Connect</th>
+                <td>Keyword and item keyword reports, bulk operations files</td>
+                <td>Bulk file with bids and new keywords, and a list of negatives to paste</td>
+                <td>
+                  <a href="./files/walmart-keyword-report.csv" download>Keyword report</a>
+                  <a href="./files/walmart-bulk-operations.xlsx" download>Bulk operations</a>
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">Google Ads</th>
+                <td>
+                  Search terms, Performance Max search terms, campaigns, conversions by day, Ads
+                  Editor exports
+                </td>
+                <td>
+                  Ads Editor file with negatives, bids and new keywords, and a list for Performance
+                  Max
+                </td>
+                <td>
+                  <a href="./files/google-search-terms-report.csv" download>Search terms</a>
+                  <a href="./files/google-ads-conversions-by-day.csv" download>Conversions</a>
+                  <a href="./files/google-ads-weekly-export.js" download>Export script</a>
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">Microsoft Advertising</th>
+                <td>Search term report, bulk downloads</td>
+                <td>Bulk file with negatives, bids and new keywords, and an undo file</td>
+                <td>
+                  <a href="./files/microsoft-search-term-report.csv" download>Search terms</a>
+                  <a href="./files/microsoft-bulk-file.csv" download>Bulk file</a>
+                </td>
+              </tr>
+              <tr>
+                <th scope="row">Shop and Analytics</th>
+                <td>Shopify orders, Google Analytics purchases</td>
+                <td>Audit page, fix list for Excel, client report</td>
+                <td>
+                  <a href="./files/shop-orders.csv" download>Orders</a>
+                  <a href="./files/google-analytics-purchases.csv" download>Purchases</a>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="section" id="team">
+        <div class="two two--even">
+          <div>
+            <h2>Your whole team on one account list</h2>
+            <p class="under">
+              The team version is built. Analysts recommend, approvers approve, clients read their
+              reports, and a log keeps who decided what. I host it for your agency, with your own
+              database, or set it up on your server.
+            </p>
+            <p class="under">
+              Write to me with the number of clients and people, and I'll set it up.
+            </p>
+            <div class="btn-row" data-ways></div>
+          </div>
+          <dl class="sheet faq">
+            <div>
+              <dt>Does it change my ad account?</dt>
               <dd>
-                No. It has no access to any ad account. A person approves each change, downloads a
-                file and uploads it.
+                No. It has no access to one. A person approves each change and uploads the file.
+                Start with a small one.
               </dd>
             </div>
             <div>
               <dt>Where do my reports go?</dt>
               <dd>
-                In this version, into your own browser's storage. The version you host yourself
-                keeps them in your Postgres database, with each agency and client separated.
-              </dd>
-            </div>
-            <div>
-              <dt>Can several people work on one client?</dt>
-              <dd>
-                On your own server, yes. Analysts recommend, approvers approve, clients read
-                reports. A log keeps who decided what, when and on which evidence.
+                Into your own browser's storage here. In the team version, into your database.
               </dd>
             </div>
             <div>
               <dt>How much history does it need?</dt>
-              <dd>
-                Eight weeks work well. With less, it suggests less and keeps more searches on the
-                watch list, with the number of clicks still needed.
-              </dd>
+              <dd>Eight weeks work well. With less, it suggests less and watches more.</dd>
             </div>
             <div>
               <dt>Can it protect our brand searches?</dt>
               <dd>
-                Yes. Brand names and any search you mark are never suggested for blocking, including
-                one-letter typos.
-              </dd>
-            </div>
-            <div>
-              <dt>What do I set up for each client?</dt>
-              <dd>
-                A target: ACOS, ROAS or cost per order. Add the profit margin if you know it. Launch
-                or brand campaigns can have their own target.
+                Yes. Brand names and any search you mark are never suggested for blocking, typos
+                included.
               </dd>
             </div>
           </dl>
@@ -357,34 +398,25 @@
     </main>
 
     <footer class="closing">
-      <div class="wrap">
-        <div class="close">
-          <div>
-            <h2>Open the sample workspace</h2>
-            <p>Ten weeks of reports from six invented shops, ready to review.</p>
-            <a class="btn btn--primary" href="./app/">Open the sample</a>
-          </div>
-          <img
-            class="shot close__shot"
-            src="./shots/report.webp"
-            width="780"
-            height="468"
-            loading="lazy"
-            alt="The start of a client report for one of the sample shops."
-          />
-        </div>
-        <div class="foot">
-          <p>
-            Negsift, 2026. Open source under AGPL-3.0. Made by
-            <a href="https://github.com/abuhuraira99">Abu Huraira</a>.
-          </p>
-          <p>
-            Amazon, Walmart, Google and Microsoft are trademarks of their owners. Negsift is not
-            connected to them. Their names only say which files it reads.
-          </p>
+      <div class="close">
+        <h2>Need it to fit your accounts, or something it doesn't do yet?</h2>
+        <div class="btn-row">
+          <a class="btn btn--light" href="./work/">See what I build for ads teams</a>
         </div>
       </div>
+      <div class="foot">
+        <p>
+          Negsift, 2026. Made by <a href="https://github.com/abuhuraira99">Abu Huraira</a>. Open
+          source under AGPL-3.0,
+          <a href="https://github.com/abuhuraira99/negsift">code on GitHub</a>. The tool opens with
+          six demo shops.
+        </p>
+        <p>
+          Amazon, Walmart, Google, Microsoft and Shopify are trademarks of their owners. Negsift is
+          not connected to them. Their names only say which files it reads.
+        </p>
+      </div>
     </footer>
-    <script type="module" src="./src/landing/try.ts"></script>
+    <script type="module" src="./src/landing/main.ts"></script>
   </body>
 </html>

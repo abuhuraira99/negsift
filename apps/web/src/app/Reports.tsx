@@ -53,6 +53,20 @@ export default function Reports({ client, me }: { client: Client; me: Me }): Rea
           <p>What was wasted, what was changed, why, and what happened next.</p>
         </div>
       </div>
+      {me.person?.role !== 'client' && client.run && (
+        <section className="ticket first-up">
+          <div>
+            <h2>Audit for a new client</h2>
+            <p style={{ marginTop: '0.4rem' }}>
+              Where the money goes, whether tracking can be trusted, a plan for 30 days and a fix
+              list for Excel.
+            </p>
+          </div>
+          <Link href={`/c/${client.id}/audit`} className="btn main">
+            Open the audit
+          </Link>
+        </section>
+      )}
       {canApprove(me) && (
         <form className="sheet form" onSubmit={(e) => void make(e)}>
           <div className="form-grid">

@@ -1,5 +1,12 @@
-import { formatById, ImportError, inspect, readReport, readStructure } from '@negsift/formats';
-import type { Entity, Inspection, Mapping, ReadSummary, Reject } from '@negsift/formats';
+import {
+  formatById,
+  ImportError,
+  inspect,
+  readExtra,
+  readReport,
+  readStructure,
+} from '@negsift/formats';
+import type { Entity, Inspection, Mapping, ReadExtra, ReadSummary, Reject } from '@negsift/formats';
 import type { Fact, Platform } from '@negsift/engine';
 
 /** Reads files away from the page, so typing and scrolling stay smooth while half a million lines go by. */
@@ -43,6 +50,8 @@ export type ImportMessage =
       readonly look: FileLook | null;
       readonly setup: { readonly platform: Platform; readonly entities: readonly Entity[] } | null;
       readonly problem: string | null;
+      /** A file for the checks. It is small enough to read in one go. */
+      readonly extra: ReadExtra | null;
     }
   | {
       readonly type: 'batch';
@@ -89,6 +98,12 @@ async function look({
 }: Extract<ImportRequest, { type: 'look' }>): Promise<void> {
   const hash = await fingerprint(file);
   const known = new Map(mappings.map((m) => [m.signature, m.mapping]));
+  // The person can still say it is a search term report after all.
+  const extra = formatId ? null : await readExtra(file).catch(() => null);
+  if (extra) {
+    post({ type: 'looked', hash, look: null, setup: null, problem: null, extra });
+    return;
+  }
   let problem: string | null = null;
   const found = await inspect(file, file.name, {
     mappings: known,
@@ -105,6 +120,7 @@ async function look({
   post({
     type: 'looked',
     hash,
+    extra: null,
     problem: structure ? null : problem,
     // A setup file also has campaigns and clicks in it. Only a search term column makes it a report.
     look:

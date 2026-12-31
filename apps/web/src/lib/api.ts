@@ -107,7 +107,9 @@ function browserApi(): Send {
   // Someone who was here before has a workspace of their own, and it opens quickly.
   if (localStorage.getItem(SESSION)) return (...request) => database()(...request);
 
-  let changed = false;
+  // Changes made before the database is ready are written down, so closing the page early loses nothing.
+  const left = Pending.all();
+  let changed = left.length > 0;
   let opening: Promise<void> | null = null;
   const open = async (): Promise<void> => {
     if (!(await hasPrepared())) return;
@@ -116,7 +118,11 @@ function browserApi(): Send {
     const made = await database()('POST', '/sample', {
       today: new Date().toISOString().slice(0, 10),
     });
-    if (made.status < 300) forgetPrepared();
+    if (made.status < 300) {
+      for (const { method, path, body } of left) await database()(method, path, body);
+      Pending.drop(left);
+      forgetPrepared();
+    }
     setStore(made.status < 300 ? 'ready' : 'failed');
   };
   return async (method, path, body) => {
@@ -127,10 +133,50 @@ function browserApi(): Send {
       const known = changed ? undefined : await prepared(path);
       if (known !== undefined && !changed) return answer(known);
     }
+    if (method === 'GET' || store === 'ready') {
+      await opening;
+      return database()(method, path, body);
+    }
+    const note = Pending.add({ method, path, body });
     await opening;
-    return database()(method, path, body);
+    const done = await database()(method, path, body);
+    Pending.drop([note]);
+    return done;
   };
 }
+
+interface Change {
+  readonly method: string;
+  readonly path: string;
+  readonly body?: unknown;
+}
+/** Changes that wait for the database, kept across a reload. */
+const Pending = {
+  KEY: 'negsift-pending',
+  all(): Change[] {
+    try {
+      return JSON.parse(localStorage.getItem(this.KEY) ?? '[]') as Change[];
+    } catch {
+      return [];
+    }
+  },
+  save(list: readonly Change[]): void {
+    try {
+      if (list.length === 0) localStorage.removeItem(this.KEY);
+      else localStorage.setItem(this.KEY, JSON.stringify(list));
+    } catch {
+      // A change too large to write down still goes through if the page stays open.
+    }
+  },
+  add(change: Change): Change {
+    this.save([...this.all(), change]);
+    return change;
+  },
+  drop(done: readonly Change[]): void {
+    const gone = new Set(done.map((c) => JSON.stringify(c)));
+    this.save(this.all().filter((c) => !gone.has(JSON.stringify(c))));
+  },
+};
 
 const serverApi: Send = async (method, path, body) => {
   let response: Response;

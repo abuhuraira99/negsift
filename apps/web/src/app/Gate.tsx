@@ -6,6 +6,7 @@ import { api, onSampleProgress, RequestError } from '../lib/api.ts';
 import type { SampleProgress } from '../lib/api.ts';
 import { today } from '../lib/format.ts';
 import { Button, messageOf, Note } from '../ui/ui.tsx';
+import { Logo } from './Shell.tsx';
 
 /** The first screen: straight into the sample, or into an account where there is a server. */
 export function Gate({ accounts }: { accounts: boolean }): ReactNode {
@@ -27,6 +28,7 @@ function Frame({ children }: { children: ReactNode }): ReactNode {
     <div className="gate">
       <header className="header">
         <a className="mark" href="../">
+          <Logo />
           Negsift
         </a>
       </header>
@@ -56,7 +58,7 @@ function Sample({ auto, onBack }: { auto: boolean; onBack?: (() => void) | undef
   const error = start.error ? messageOf(start.error) : null;
   return (
     <div className="ticket till">
-      <h1>{error ? "The sample didn't open" : 'Setting up six sample shops'}</h1>
+      <h1>{error ? "The demo didn't open" : 'Setting up six demo shops'}</h1>
       {error ? (
         <>
           <p>{error}</p>
@@ -67,13 +69,12 @@ function Sample({ auto, onBack }: { auto: boolean; onBack?: (() => void) | undef
       ) : (
         <>
           <p>
-            Ten weeks of invented reports go through the real importer and the real analysis. It
-            takes a few seconds.
+            Ten weeks of reports go through the importer and the analysis. It takes a few seconds.
           </p>
           <div
             className="meter"
             role="progressbar"
-            aria-label="Setting up the sample"
+            aria-label="Setting up the demo"
             aria-valuemin={0}
             aria-valuemax={progress.total}
             aria-valuenow={progress.done}
@@ -143,7 +144,7 @@ function SignIn({
           {signup ? 'I have an account' : 'Open an account'}
         </Button>
         <Button kind="plain" small onClick={() => onMode('sample')}>
-          Try the sample
+          Try the demo
         </Button>
       </div>
     </form>

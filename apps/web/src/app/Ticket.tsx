@@ -18,6 +18,7 @@ import {
   when,
 } from '../lib/format.ts';
 import type { Account } from '../lib/types.ts';
+import { Room } from '../ui/lights.tsx';
 import { Button, Dialog, Loaded, Price } from '../ui/ui.tsx';
 import { EvidenceChart } from './Evidence.tsx';
 
@@ -88,6 +89,15 @@ export function Ticket({
   const a = actionOf(row);
   const t = e.totals;
   const falling = a.type === 'bid' && a.toMicros < (a.fromMicros ?? clickCost(t));
+  const [leaving, setLeaving] = useState(false);
+  /** A click shows the light going out before the next one comes. The keyboard never waits. */
+  const yes = (): void => {
+    if (leaving) return;
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (a.type !== 'negative' || still || !approver) return onAct('yes');
+    setLeaving(true);
+    setTimeout(() => (setLeaving(false), onAct('yes')), 420);
+  };
   return (
     <>
       <Button small className="back" onClick={onBack}>
@@ -95,13 +105,36 @@ export function Ticket({
         All suggestions
       </Button>
       <section className="ticket decide" aria-label="Suggestion">
-        <div className="line">
+        <Room
+          clicks={t.clicks}
+          orders={Number(orderCount(t))}
+          off={leaving && a.type === 'negative'}
+          low={falling}
+        />
+        <div className="say">
           <div>
             <p className="kind">
               {KIND_NAMES[s.kind]}. {doing(row)}
             </p>
             <h1>{row.subject}</h1>
           </div>
+          <p className="why">{s.reason}</p>
+          {(row.note || s.rule || s.readyBy || row.status !== 'open' || row.edited) && (
+            <p className="strong">
+              {[
+                row.status === 'recommended' && 'Recommended by an analyst.',
+                row.status === 'snoozed' &&
+                  row.snooze_until &&
+                  `Put off until ${formatDay(row.snooze_until)}.`,
+                row.edited && 'Edited.',
+                s.rule && `Raised by your rule "${s.rule}". The numbers alone aren't sure yet.`,
+                s.readyBy && `Ready under your rule "${s.readyBy}".`,
+                row.note,
+              ]
+                .filter(Boolean)
+                .join(' ')}
+            </p>
+          )}
           <Price
             text={cash(row.weekly_micros, s.currency)}
             label={
@@ -112,40 +145,23 @@ export function Ticket({
                 : (PRICE_LABEL[s.kind] ?? 'a week')
             }
           />
-        </div>
-        <p className="why">{s.reason}</p>
-        {(row.note || s.rule || s.readyBy || row.status !== 'open' || row.edited) && (
-          <p className="strong">
-            {[
-              row.status === 'recommended' && 'Recommended by an analyst.',
-              row.status === 'snoozed' &&
-                row.snooze_until &&
-                `Put off until ${formatDay(row.snooze_until)}.`,
-              row.edited && 'Edited.',
-              s.rule && `Raised by your rule "${s.rule}". The numbers alone aren't sure yet.`,
-              s.readyBy && `Ready under your rule "${s.readyBy}".`,
-              row.note,
-            ]
-              .filter(Boolean)
-              .join(' ')}
-          </p>
-        )}
-        <div className="actions">
-          <Button kind="main" onClick={() => onAct('yes')}>
-            <Check size={20} aria-hidden />
-            {approver ? 'Approve' : 'Recommend'}
-            <kbd>A</kbd>
-          </Button>
-          <Button onClick={() => onAct('reject')}>
-            <X size={20} aria-hidden />
-            Reject
-            <kbd>R</kbd>
-          </Button>
-          <Button onClick={() => onAct('snooze')}>
-            <Clock3 size={19} aria-hidden />
-            Later
-            <kbd>S</kbd>
-          </Button>
+          <div className="actions">
+            <Button kind="main" onClick={yes}>
+              <Check size={20} aria-hidden />
+              {approver ? 'Approve' : 'Recommend'}
+              <kbd>A</kbd>
+            </Button>
+            <Button onClick={() => onAct('reject')}>
+              <X size={20} aria-hidden />
+              Reject
+              <kbd>R</kbd>
+            </Button>
+            <Button onClick={() => onAct('snooze')}>
+              <Clock3 size={19} aria-hidden />
+              Later
+              <kbd>S</kbd>
+            </Button>
+          </div>
         </div>
       </section>
       <div className="facts">

@@ -92,7 +92,7 @@ export default function Results({ client }: { client: Client }): ReactNode {
                   ))}
                 </div>
               )}
-              <section className="sheet" aria-label="Changes">
+              <section className="sheet results" aria-label="Changes">
                 {shown.map((r) => (
                   <Row key={`${r.id}/${r.uploadedOn}`} r={r} client={client} />
                 ))}

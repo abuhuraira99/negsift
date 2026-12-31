@@ -65,6 +65,8 @@ for (const client of clients) {
       'rules',
       'log',
       'log/check',
+      'checks',
+      'audit',
     ].map((p) => `${base}/${p}`),
     ...client.accounts.map((a) => `${base}/exports/preview/${a.id}`),
   ];
