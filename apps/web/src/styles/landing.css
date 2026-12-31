@@ -604,6 +604,17 @@ tbody tr > :last-child {
 }
 
 /* The work page */
+/* A single card on the last row takes the whole row. */
+@media (min-width: 1081px) {
+  .offer:last-child:nth-child(3n + 1) {
+    grid-column: 1 / -1;
+  }
+}
+@media (min-width: 621px) and (max-width: 1080px) {
+  .offer:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
 .offers,
 .certs {
   margin-top: 2.25rem;

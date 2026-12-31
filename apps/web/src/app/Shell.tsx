@@ -21,12 +21,12 @@ export const ROLE_LIST = ROLES;
 
 const PAGES = [
   ['', 'Review'],
+  ['scorecard', 'Scorecard'],
   ['checks', 'Checks'],
   ['import', 'Import'],
   ['uploads', 'Upload files'],
   ['results', 'Results'],
   ['reports', 'Reports'],
-  ['log', 'Log'],
   ['settings', 'Settings'],
 ] as const;
 
@@ -238,6 +238,11 @@ export function Shell({
                     ))}
                     <hr />
                   </>
+                )}
+                {client && !reader && (
+                  <Link href={`/c/${client.id}/log`} onClick={close}>
+                    Decision log
+                  </Link>
                 )}
                 {person.role === 'owner' && (
                   <Link href="/agency" onClick={close}>

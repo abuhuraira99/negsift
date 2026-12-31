@@ -1761,3 +1761,139 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.lines .key.meta i {
+  border-top-style: dashed;
+  border-color: var(--red);
+}
+.lines path.meta {
+  stroke: var(--red);
+  stroke-width: 2.5;
+  stroke-dasharray: 9 7;
+}
+.causes {
+  display: grid;
+  gap: 0.375rem;
+  margin-inline: -0.75rem;
+}
+.causes li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 108px;
+  gap: 0.5rem 1.25rem;
+  align-items: center;
+  padding: 0.875rem 1.125rem;
+  border-radius: 20px;
+}
+.causes li:nth-child(odd) {
+  background: color-mix(in srgb, var(--shelf) 62%, transparent);
+}
+/* Left of the middle pulls ACOS down, right of it pushes it up. */
+.cause-bar {
+  position: relative;
+  height: 18px;
+  border-radius: 99px;
+  background: var(--press);
+}
+.cause-bar i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 50%;
+  min-width: 6px;
+  border-radius: 99px;
+  background: var(--ink);
+}
+.cause-bar i[data-up] {
+  right: auto;
+  left: 50%;
+  background: var(--red);
+}
+
+/* The scorecard */
+.steps-list {
+  display: grid;
+  gap: 0.375rem;
+  margin: -0.625rem -0.75rem;
+}
+.steps-list li {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr) auto;
+  gap: 0.25rem 1rem;
+  align-items: center;
+  padding: 0.8rem 1.125rem;
+  border-radius: 20px;
+}
+.steps-list li:nth-child(odd) {
+  background: color-mix(in srgb, var(--shelf) 62%, transparent);
+}
+.steps-list li[data-done] .say {
+  opacity: 0.6;
+}
+.step {
+  justify-self: start;
+  padding: 0.25rem 0.8rem;
+  border-radius: 99px;
+  font-weight: 650;
+  background: var(--press);
+}
+.step[data-step='stop'],
+.step[data-step='lower'] {
+  background: var(--red);
+  color: #fff;
+}
+.step[data-step='raise'] {
+  background: var(--act);
+  color: var(--on-act);
+}
+.paces {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+  gap: 1rem;
+}
+.pace {
+  position: relative;
+  height: 18px;
+  margin: 0.75rem 0 0.5rem;
+  border-radius: 99px;
+  background: var(--press);
+}
+.pace i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 99px;
+  background: var(--ink);
+}
+.pace i.end {
+  background: color-mix(in srgb, var(--ink) 30%, var(--press));
+}
+.pace[data-state='over'] i.end {
+  background: var(--red);
+}
+.pace b {
+  position: absolute;
+  top: -5px;
+  bottom: -5px;
+  width: 4px;
+  border-radius: 99px;
+  background: var(--ink);
+  box-shadow: 0 0 0 2px var(--paper);
+}
+@media (max-width: 620px) {
+  .causes li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .cause-bar {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+  .steps-list li {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .steps-list .say {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+  .steps-list li > :last-child {
+    justify-self: end;
+  }
+}

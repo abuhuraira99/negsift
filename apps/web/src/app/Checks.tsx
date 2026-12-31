@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { ChevronRight, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, useLocation } from 'wouter';
 import type { Checks as Data } from '@negsift/api';
@@ -11,11 +11,13 @@ import { cash, count, formatDay, plural } from '../lib/format.ts';
 import type { Client } from '../lib/types.ts';
 import { Button, Loaded, messageOf, useToast } from '../ui/ui.tsx';
 
-type Tab = 'tracking' | 'pmax' | 'amazon' | 'shop';
+type Tab = 'tracking' | 'change' | 'pmax' | 'amazon' | 'meta' | 'shop';
 const TABS: readonly (readonly [Tab, string])[] = [
   ['tracking', 'Sales tracking'],
+  ['change', 'Why it changed'],
   ['pmax', 'Performance Max'],
   ['amazon', 'Amazon reports'],
+  ['meta', 'Meta ads'],
   ['shop', 'Shop and ads'],
 ];
 
@@ -31,12 +33,20 @@ export default function Checks({
     queryFn: () => api.get<Data>(`/clients/${client.id}/checks`),
   });
   const [, go] = useLocation();
+  // On a phone the tabs scroll sideways, so the chosen one is brought into view.
+  useEffect(() => {
+    document
+      .querySelector('.subnav [aria-pressed="true"]')
+      ?.scrollIntoView({ inline: 'center', block: 'nearest' });
+  }, [wanted, query.isSuccess]);
   return (
     <div className="page">
       <Loaded query={query}>
         {(data) => {
           const filled: Record<Tab, boolean> = {
             tracking: data.tracking !== null,
+            change: data.changes.length > 0,
+            meta: data.meta !== null,
             pmax: data.pmax.length > 0,
             amazon: data.amazon.some((a) => a.findings.length > 0 || a.placements.length > 0),
             shop: (data.shop?.weeks.length ?? 0) > 0,
@@ -67,7 +77,29 @@ export default function Checks({
                     client={client}
                     title="Can the numbers be trusted?"
                     text="Compares the shop's own orders with what Google Ads and Google Analytics counted. It finds sales counted twice, days with no tracking, missing orders and wrong values."
-                    kinds={['orders', 'conversions', 'analytics']}
+                    kinds={['orders', 'conversions', 'analytics', 'meta']}
+                  />
+                ))}
+              {tab === 'change' &&
+                (filled.change ? (
+                  data.changes.map((c) => <Changed key={c.accountId} account={c} client={client} />)
+                ) : (
+                  <Needs
+                    client={client}
+                    title="Why did ACOS change?"
+                    text="Needs eight weeks of search term reports with sales in both halves. Then it says whether clicks got dearer, fewer people bought, or orders got smaller."
+                    kinds={[]}
+                  />
+                ))}
+              {tab === 'meta' &&
+                (data.meta ? (
+                  <Meta meta={data.meta} />
+                ) : (
+                  <Needs
+                    client={client}
+                    title="Meta ads beside the rest"
+                    text="Finds ads that are wearing out and campaigns that miss the target. Meta's sales go into the tracking check, and its spend into shop and ads."
+                    kinds={['meta']}
                   />
                 ))}
               {tab === 'pmax' &&
@@ -89,7 +121,7 @@ export default function Checks({
                     client={client}
                     title="What Amazon's other reports show"
                     text="Finds the places where ads lose money, products that don't pay, searches with room to grow, and good campaigns that run out of budget."
-                    kinds={['placement', 'products', 'purchased', 'share', 'budget']}
+                    kinds={['placement', 'products', 'purchased', 'share', 'budget', 'costs']}
                   />
                 ))}
               {tab === 'shop' &&
@@ -99,8 +131,8 @@ export default function Checks({
                   <Needs
                     client={client}
                     title="Ads against everything the shop sells"
-                    text="Puts the spend of Google and Microsoft ads beside everything the shop sold, week by week."
-                    kinds={['orders']}
+                    text="Puts the spend of Google, Microsoft and Meta ads beside everything the shop sold, week by week, with the cost of a new buyer."
+                    kinds={['orders', 'meta']}
                   />
                 ))}
               {data.files.length > 0 && <Files client={client} files={data.files} />}
@@ -126,6 +158,9 @@ const WHERE: Record<ExtraKind, string> = {
   purchased: 'Amazon Ads: the Purchased product report.',
   share: 'Amazon Ads: the Search term impression share report.',
   budget: 'Amazon Ads: the Budget report.',
+  meta: 'Meta Ads Manager: Ads tab, broken down by day, with Link clicks, Purchases and Purchases conversion value. Export as CSV.',
+  costs:
+    'A sheet of your own: ASIN or SKU, Cost per item, and if you have them Fees per unit and Price.',
 };
 
 function Needs({
@@ -145,14 +180,16 @@ function Needs({
         <h1>{title}</h1>
         <p style={{ marginTop: '0.6rem' }}>{text}</p>
       </div>
-      <dl className="bring">
-        {kinds.map((k) => (
-          <div key={k}>
-            <dt>{EXTRA_NAMES[k]}</dt>
-            <dd>{WHERE[k]}</dd>
-          </div>
-        ))}
-      </dl>
+      {kinds.length > 0 && (
+        <dl className="bring">
+          {kinds.map((k) => (
+            <div key={k}>
+              <dt>{EXTRA_NAMES[k]}</dt>
+              <dd>{WHERE[k]}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
       <div className="row">
         <Link href={`/c/${client.id}/import`} className="btn main">
           Add the files
@@ -230,6 +267,7 @@ function Tracking({ check }: { check: TrackingCheck }): ReactNode {
 const SERIES = [
   ['orders', 'Shop orders'],
   ['ads', 'Google Ads'],
+  ['meta', 'Meta'],
   ['analytics', 'Google Analytics'],
 ] as const;
 
@@ -245,7 +283,12 @@ function Lines({ check }: { check: TrackingCheck }): ReactNode {
   const x = (i: number): number =>
     days.length < 2 ? W / 2 : 8 + (i / (days.length - 1)) * (W - 16);
   const y = (n: number): number => H - 8 - (n / top) * (H - 24);
-  const totals = { orders: check.orders, ads: check.ads, analytics: check.analytics };
+  const totals = {
+    orders: check.orders,
+    ads: check.ads,
+    analytics: check.analytics,
+    meta: check.meta,
+  };
   const here = at === null ? null : days[at];
   return (
     <figure className="lines">
@@ -396,7 +439,7 @@ function Pmax({ account, client }: { account: Data['pmax'][number]; client: Clie
   );
 }
 
-const VERDICT = { pays: 'Pays', loses: 'Loses money', unclear: 'Too early to say' } as const;
+const VERDICT = { pays: 'Pays', loses: 'Loses money', unclear: 'Too close to call' } as const;
 
 function Amazon({ account }: { account: Data['amazon'][number] }): ReactNode {
   const { findings, placements, currency } = account;
@@ -419,6 +462,7 @@ function Amazon({ account }: { account: Data['amazon'][number] }): ReactNode {
           <Findings list={findings} />
         </section>
       )}
+      {account.profit && <Products profit={account.profit} currency={currency} />}
       {campaigns.length > 0 && (
         <section className="sheet table-scroll">
           <table className="table">
@@ -467,10 +511,215 @@ function Amazon({ account }: { account: Data['amazon'][number] }): ReactNode {
   );
 }
 
+function Products({
+  profit,
+  currency,
+}: {
+  profit: NonNullable<Data['amazon'][number]['profit']>;
+  currency: string;
+}): ReactNode {
+  const hidden = profit.products.filter((p) => p.hidden);
+  return (
+    <section className="sheet fact">
+      <h2>What each product leaves after its ads</h2>
+      <p>
+        {hidden.length > 0
+          ? `${hidden.map((p) => p.product).join(' and ')} ${hidden.length === 1 ? 'meets' : 'meet'} the ad target and still ${hidden.length === 1 ? 'loses' : 'lose'} money, because the goods cost too much for it.`
+          : 'Sales from ads, minus the goods, the fees and the ads themselves.'}
+        {profit.feesKnown ? '' : ' Fees are missing for some, so those look better than they are.'}
+      </p>
+      <div className="table-scroll">
+        <table className="small-table">
+          <thead>
+            <tr>
+              <th scope="col">Product</th>
+              <th scope="col">Sales</th>
+              <th scope="col">Ads</th>
+              <th scope="col">ACOS</th>
+              <th scope="col">Breaks even at</th>
+              <th scope="col">Left</th>
+            </tr>
+          </thead>
+          <tbody>
+            {profit.products.map((p) => (
+              <tr key={p.product}>
+                <td>
+                  <b>{p.product}</b>
+                </td>
+                <td>{cash(p.salesMicros, currency)}</td>
+                <td>{cash(p.costMicros, currency)}</td>
+                <td>{p.acos === null ? 'No sales' : `${Math.round(p.acos * 100)}%`}</td>
+                <td>{Math.round(p.breakEven * 100)}%</td>
+                <td className={p.leftMicros < 0 ? 'loss strong' : 'strong'}>
+                  {cash(p.leftMicros, currency)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="soft" style={{ marginTop: '0.75rem' }}>
+        One unit is counted for each order.
+        {profit.unknown.length > 0
+          ? ` No cost is known for ${profit.unknown.slice(0, 6).join(', ')}${profit.unknown.length > 6 ? ' and more' : ''}.`
+          : ''}
+      </p>
+    </section>
+  );
+}
+
+const CAUSE = {
+  click: ['Clicks got dearer', 'Clicks got cheaper', 'A click'],
+  rate: ['Fewer people bought', 'More people bought', 'Orders from 100 clicks'],
+  value: ['Orders got smaller', 'Orders got larger', 'An order'],
+} as const;
+
+/** ACOS then and now, split into the only three things that can move it. */
+function Changed({
+  account,
+  client,
+}: {
+  account: Data['changes'][number];
+  client: Client;
+}): ReactNode {
+  const { change, currency, fresh } = account;
+  const delta = change.acosAfter - change.acosBefore;
+  const points = (n: number): string => `${n > 0 ? '+' : '−'}${Math.abs(n * 100).toFixed(1)}`;
+  const most = Math.max(...change.causes.map((c) => Math.abs(c.points)), 0.001);
+  const steady = Math.abs(delta) < 0.01;
+  const main = change.causes[0];
+  const show = (id: keyof typeof CAUSE, n: number): string =>
+    id === 'rate' ? (n * 100).toFixed(1) : cash(n, currency);
+  const worse = change.campaigns.filter((c) => c.extraMicros > 0).slice(0, 5);
+  return (
+    <section className="sheet form">
+      <div>
+        <h1>
+          {account.label}: ACOS {steady ? 'held' : delta > 0 ? 'rose' : 'fell'},{' '}
+          {(change.acosBefore * 100).toFixed(1)}% to {(change.acosAfter * 100).toFixed(1)}%
+        </h1>
+        <p style={{ marginTop: '0.5rem' }}>
+          {formatDay(account.middle, false)} to {formatDay(account.to)}, against the four weeks
+          before.{' '}
+          {!steady && main
+            ? `Mostly because ${CAUSE[main.id][main.points > 0 ? 0 : 1].toLowerCase()}${main.sure ? '.' : ', but a move this size can also be chance.'}`
+            : 'Nothing moved it by more than a point.'}
+        </p>
+      </div>
+      <ul className="causes">
+        {change.causes.map((c) => (
+          <li key={c.id}>
+            <div>
+              <b>{CAUSE[c.id][c.points > 0 ? 0 : 1]}</b>
+              <div className="soft">
+                {CAUSE[c.id][2]}: {show(c.id, c.was)}, now {show(c.id, c.now)}
+                {c.sure ? '' : '. Can be chance'}
+              </div>
+            </div>
+            <div className="cause-bar" aria-hidden>
+              <i
+                data-up={c.points > 0 || undefined}
+                style={{ width: `${(Math.abs(c.points) / most) * 50}%` }}
+              />
+            </div>
+            <span className="num strong">{points(c.points)} points</span>
+          </li>
+        ))}
+      </ul>
+      {worse.length > 0 && (
+        <div>
+          <h2>Campaigns that pulled it up</h2>
+          <dl className="pairs" style={{ marginTop: '0.5rem' }}>
+            {worse.map((c) => (
+              <div key={c.campaign} style={{ display: 'contents' }}>
+                <dt>{c.campaign}</dt>
+                <dd>{cash(c.extraMicros, currency)} more than at the old ACOS</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
+      <p>
+        {fresh.searches > 0
+          ? `${plural(fresh.searches, 'search', 'searches')} appeared for the first time and never sold. They cost ${cash(fresh.costMicros, currency)}.`
+          : 'No new searches appeared that cost money without selling.'}
+      </p>
+      <div>
+        <Link href={`/c/${client.id}`} className="btn main">
+          Review the searches
+        </Link>
+      </div>
+    </section>
+  );
+}
+
+function Meta({ meta }: { meta: NonNullable<Data['meta']> }): ReactNode {
+  const { findings, campaigns, currency } = meta;
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <h1>
+            {findings.length === 0
+              ? 'Meta ads look fine'
+              : `${plural(findings.length, 'thing')} to look at on Meta`}
+          </h1>
+          <p>By Meta's own count of sales, which includes people who only saw an ad.</p>
+        </div>
+      </div>
+      {findings.length > 0 && (
+        <section className="sheet fact">
+          <Findings list={findings} />
+        </section>
+      )}
+      <section className="sheet table-scroll">
+        <table className="table">
+          <thead>
+            <tr>
+              <th scope="col">Campaign</th>
+              <th scope="col" className="num">
+                Spent
+              </th>
+              <th scope="col" className="num">
+                Purchases
+              </th>
+              <th scope="col" className="num">
+                ACOS
+              </th>
+              <th scope="col">Verdict</th>
+            </tr>
+          </thead>
+          <tbody>
+            {campaigns.map((c) => (
+              <tr key={c.campaign}>
+                <th scope="row">{c.campaign}</th>
+                <td className="num">{cash(c.costMicros, currency)}</td>
+                <td className="num">{count(Math.round(c.ordersMilli / 1000))}</td>
+                <td className="num">
+                  {c.salesMicros > 0
+                    ? `${Math.round((c.costMicros / c.salesMicros) * 100)}%`
+                    : 'No sales'}
+                </td>
+                <td className={c.verdict === 'loses' ? 'loss strong' : undefined}>
+                  {VERDICT[c.verdict]}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+    </>
+  );
+}
+
 function Shop({ shop }: { shop: NonNullable<Data['shop']> }): ReactNode {
   const sales = shop.weeks.reduce((n, w) => n + w.salesMicros, 0);
   const ads = shop.weeks.reduce((n, w) => n + w.adMicros, 0);
   const top = Math.max(...shop.weeks.map((w) => Math.max(w.salesMicros, w.adMicros)), 1);
+  const meta = shop.weeks.reduce((n, w) => n + w.metaMicros, 0);
+  const known = shop.weeks.filter((w) => w.newBuyers !== null);
+  const fresh = known.reduce((n, w) => n + (w.newBuyers ?? 0), 0);
+  const spent = known.reduce((n, w) => n + w.adMicros, 0);
   const percent = (part: number, of: number): string =>
     of > 0 ? `${Math.round((part / of) * 100)}%` : '–';
   return (
@@ -479,7 +728,8 @@ function Shop({ shop }: { shop: NonNullable<Data['shop']> }): ReactNode {
         <div>
           <h1>Ads take {percent(ads, sales)} of everything the shop sells</h1>
           <p>
-            {cash(ads, shop.currency)} of Google and Microsoft ads against{' '}
+            {cash(ads, shop.currency)} of Google
+            {meta > 0 ? ', Microsoft and Meta' : ' and Microsoft'} ads against{' '}
             {cash(sales, shop.currency)} of sales, after refunds and without shipping and tax.
             Sellers call this TACoS. Amazon and Walmart are left out, because they sell in their own
             shops.
@@ -506,6 +756,18 @@ function Shop({ shop }: { shop: NonNullable<Data['shop']> }): ReactNode {
           The red part is ad spend. A week where sales fall and the share rises needs a look.
         </p>
       </section>
+      {fresh > 0 && (
+        <section className="ticket first-up">
+          <div>
+            <h2>A new buyer costs {cash(spent / fresh, shop.currency)} in ads</h2>
+            <p style={{ marginTop: '0.4rem' }}>
+              {plural(fresh, 'person', 'people')} bought for the first time in{' '}
+              {plural(known.length, 'week')}, counted from the shop's own orders. Someone who
+              ordered before this export began counts as new, so export as many months as you can.
+            </p>
+          </div>
+        </section>
+      )}
     </>
   );
 }

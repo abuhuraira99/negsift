@@ -20,6 +20,7 @@ const Report = lazy(() => import('./Report.tsx'));
 const Log = lazy(() => import('./Log.tsx'));
 const Settings = lazy(() => import('./Settings.tsx'));
 const Checks = lazy(() => import('./Checks.tsx'));
+const Scorecard = lazy(() => import('./Scorecard.tsx'));
 const Audit = lazy(() => import('./Audit.tsx'));
 const Agency = lazy(() => import('./Agency.tsx'));
 
@@ -90,6 +91,10 @@ const OPENS: Record<string, readonly [client: string, page: string]> = {
   tracking: ['Kettle & Wren', '/checks/tracking'],
   pmax: ['Kettle & Wren', '/checks/pmax'],
   shop: ['Kettle & Wren', '/checks/shop'],
+  meta: ['Kettle & Wren', '/checks/meta'],
+  change: ['Kettle & Wren', '/checks/change'],
+  scorecard: ['Kettle & Wren', '/scorecard'],
+  profit: ['Harborline Pets', '/checks/amazon'],
   audit: ['Kettle & Wren', '/audit'],
 };
 
@@ -151,6 +156,9 @@ function SignedIn({ me }: { me: Me }): ReactNode {
           </Route>
           <Route path="/c/:id/checks/:tab?">
             {({ id, tab }) => page(id, (c) => <Checks client={c} tab={tab} />)}
+          </Route>
+          <Route path="/c/:id/scorecard">
+            {({ id }) => page(id, (c) => <Scorecard client={c} me={me} />)}
           </Route>
           <Route path="/c/:id/audit">
             {({ id }) => page(id, (c) => <Audit client={c} me={me} />)}

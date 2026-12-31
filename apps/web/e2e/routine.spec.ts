@@ -250,3 +250,31 @@ test('the first visit shows the demo before its database is ready, in the light'
   await page.goto(`${page.url()}/results`);
   await expect(page.locator('.result').first()).toBeVisible();
 });
+
+test('the scorecard: a step is done, the budget is set, and both are remembered', async ({
+  page,
+}) => {
+  await page.goto(`${APP}?go=scorecard`);
+  await expect(page.getByRole('heading', { name: /\d+ steps left this week/ })).toBeVisible();
+  await expect(page.getByText(/Missed last week, and still due: stop "Prospecting/)).toBeVisible();
+  const left = async (): Promise<number> =>
+    Number(/\d+/.exec(await page.locator('main h1').innerText())?.[0]);
+  const before = await left();
+  await page.getByRole('button', { name: 'Mark as done: Prospecting | Gift ideas' }).click();
+  await expect.poll(left).toBe(before - 1);
+  await page.getByLabel('Monthly budget for Meta in USD').fill('1000');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText(/spent in December of \$1,000/)).toBeVisible({ timeout: 60_000 });
+  await page.reload();
+  await expect.poll(left).toBe(before - 1);
+  await expect(page.getByText(/spent in December of \$1,000/)).toBeVisible();
+
+  const base = page.url().replace(/\/scorecard.*/, '');
+  await page.goto(`${base}/checks/change`);
+  await expect(
+    page.getByRole('heading', { name: /Amazon US: ACOS (?:rose|fell|held)/ }),
+  ).toBeVisible();
+  await expect(page.locator('.causes li')).toHaveCount(6);
+  await page.goto(`${base}/checks/meta`);
+  await expect(page.locator('.found')).toContainText('is wearing out');
+});

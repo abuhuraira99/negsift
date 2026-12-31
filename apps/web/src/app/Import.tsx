@@ -254,7 +254,10 @@ function ExtraFile({
         {extra.from && extra.to
           ? `, ${formatDay(extra.from, false)} to ${formatDay(extra.to)}`
           : ''}
-        . {extra.kind === 'orders' ? 'Names and addresses of customers are not read.' : ''}
+        .{' '}
+        {extra.kind === 'orders'
+          ? 'Customer names and addresses are not read, and emails are not kept.'
+          : ''}
       </p>
       {skipped > 0 && (
         <Note tone="warn">{plural(skipped, 'line')} could not be read and will be left out.</Note>
