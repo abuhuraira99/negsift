@@ -1,5 +1,5 @@
 import { analyse, DEFAULT_SETTINGS } from '@negsift/engine';
-import type { Fact } from '@negsift/engine';
+import type { Action, Fact } from '@negsift/engine';
 import { EXPORTERS, inspect, readAll, readStructure } from '@negsift/formats';
 import { describe, expect, it } from 'vitest';
 import {
@@ -77,7 +77,12 @@ describe('sample files', () => {
       ]);
       const { suggestions } = analyse(facts, settingsFor(client, DEFAULT_SETTINGS), { known });
       expect(suggestions.length).toBeGreaterThan(3);
-      const changes = suggestions.map((s) => ({ id: s.key, action: s.action }));
+      // A search found inside Performance Max may have no campaign to go to yet. The reviewer picks one first.
+      const homeless = (a: Action): boolean => a.type === 'keyword' && a.campaign === '';
+      expect(suggestions.some((s) => homeless(s.action))).toBe(!!account.pmax);
+      const changes = suggestions
+        .filter((s) => !homeless(s.action))
+        .map((s) => ({ id: s.key, action: s.action }));
       const result = EXPORTERS[account.platform].build({
         changes,
         currency: account.currency,
@@ -91,7 +96,7 @@ describe('sample files', () => {
         new Blob([
           setupFile(
             world,
-            suggestions.map((s) => s.action),
+            changes.map((c) => c.action),
           ).bytes as BlobPart,
         ]),
       );

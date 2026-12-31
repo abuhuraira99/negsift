@@ -26,6 +26,7 @@ const TABLES = [
   'exports',
   'export_items',
   'reports',
+  'extras',
   'memberships',
 ] as const;
 

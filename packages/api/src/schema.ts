@@ -318,4 +318,31 @@ export const MIGRATIONS: readonly { readonly name: string; readonly sql: string 
     ${policies}
     `,
   },
+  {
+    name: '002-extras',
+    sql: `
+    create table extras (
+      id uuid primary key default gen_random_uuid(),
+      agency_id uuid not null,
+      client_id uuid not null,
+      -- Empty for files about the shop itself.
+      account_id uuid,
+      kind text not null check (kind in ('orders', 'analytics', 'conversions', 'campaigns', 'placement', 'products', 'purchased', 'share', 'budget')),
+      file_name text not null,
+      lines int not null,
+      data jsonb not null,
+      created_by uuid not null,
+      created_at timestamptz not null default now(),
+      foreign key (agency_id, client_id) references clients (agency_id, id) on delete cascade,
+      foreign key (client_id, account_id) references accounts (client_id, id) on delete cascade
+    );
+    create index on extras (client_id);
+    alter table extras enable row level security;
+    alter table extras force row level security;
+    create policy tenant on extras
+      using (agency_id = app_agency() and app_client(client_id))
+      with check (agency_id = app_agency() and app_client(client_id));
+    grant select, insert, update, delete on extras to negsift_app;
+    `,
+  },
 ];

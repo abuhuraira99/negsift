@@ -140,6 +140,7 @@ export function buildWorld(client: ClientSpec, account: AccountSpec, seed: numbe
     buildLine(line, clickCost);
   }
   buildBrand();
+  if (account.pmax) buildPmax();
   const jump = buildJump();
   return { client, account, groups, keywords, streams, planted, jump };
 
@@ -430,6 +431,46 @@ export function buildWorld(client: ClientSpec, account: AccountSpec, seed: numbe
           account.conversionRate * 0.1,
           line.orderValue,
         );
+    }
+  }
+
+  /** One campaign without ad groups or keywords. It mixes good searches with ones nobody would choose. */
+  function buildPmax(): void {
+    const { line, clickCost } = typical[0] as (typeof typical)[number];
+    const group = { ...addGroup(`PMax | ${line.name}`, ''), adProduct: 'Performance Max' };
+    groups[groups.length - 1] = group;
+    const all = addKeyword(group, '', 'auto', clickCost);
+    const seen = new Set<string>();
+    while (seen.size < 46) {
+      const term = rng.chance(0.5)
+        ? `${rng.pick(line.styles)} ${rng.pick(line.heads)}`
+        : `${rng.pick(line.heads)} ${rng.pick(line.uses)}`;
+      if (seen.has(term)) continue;
+      seen.add(term);
+      stream(
+        term,
+        all,
+        Math.min(rng.spread(5, 0.8), 40),
+        clickCost * 0.9,
+        account.conversionRate * rng.gamma(6, 1 / 6),
+        line.orderValue,
+      );
+    }
+    for (const term of rng.shuffle(line.offTopic).slice(0, 5)) {
+      stream(
+        term,
+        all,
+        rng.between(14, 34),
+        clickCost * 0.9,
+        account.conversionRate * 0.02,
+        line.orderValue,
+      );
+      planted.push({
+        plant: 'waste_term',
+        subject: term,
+        campaign: group.campaign,
+        note: 'After something the client does not sell',
+      });
     }
   }
 

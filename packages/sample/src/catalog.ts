@@ -1,6 +1,6 @@
 import type { ClientSettings, Goal, Platform } from '@negsift/engine';
 
-/** The invented agency and its invented clients. None of these businesses exist. */
+/** The demo agency and its demo clients. None of these businesses exist. */
 
 export interface ProductLine {
   readonly name: string;
@@ -24,6 +24,8 @@ export interface AccountSpec {
   /** Days one report line covers. */
   readonly grain: 1 | 7;
   readonly size: number;
+  /** Also runs a Performance Max campaign, which picks its own searches. */
+  readonly pmax?: boolean;
 }
 
 export interface ClientSpec {
@@ -413,6 +415,7 @@ export const CLIENTS: readonly ClientSpec[] = [
         lines: ['tea'],
         grain: 7,
         size: 1,
+        pmax: true,
       },
     ],
   },

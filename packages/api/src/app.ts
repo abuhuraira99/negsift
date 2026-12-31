@@ -6,6 +6,8 @@ import { bodyLimit } from 'hono/body-limit';
 import { secureHeaders } from 'hono/secure-headers';
 import { z } from 'zod';
 import { eachFact, evidenceStart, getRules, load, runAnalysis } from './analysis.ts';
+import { fixList, getAudit } from './audit.ts';
+import { getChecks, removeExtra, saveExtra } from './checks.ts';
 import { asAgency } from './db.ts';
 import type { Db, Role, Scope, Sql } from './db.ts';
 import { decide, edit, getQueue, sourceRows, STATUS } from './decisions.ts';
@@ -419,7 +421,7 @@ export function createApp(options: AppOptions): Hono<Env> {
         'full',
         options.rowLimit
           ? `This browser can hold about ${most.toLocaleString('en-US')} lines. Remove old imports, or use Chrome, Edge or Firefox in a normal window.`
-          : 'The sample workspace is full. Make an account to work with files this large.',
+          : 'The demo workspace is full. Make an account to work with files this large.',
       );
     }
   };
@@ -428,7 +430,7 @@ export function createApp(options: AppOptions): Hono<Env> {
   app.post('/api/sample/as', async (c) => {
     const person = c.get('person');
     if (!person.agency.is_sample)
-      throw new ApiError(403, 'not_sample', 'This only works in the sample workspace.');
+      throw new ApiError(403, 'not_sample', 'This only works in the demo workspace.');
     const { role } = await body(c, z.object({ role: check.role }));
     const [other] = await db.query<{ user_id: string }>(
       'select user_id from memberships where agency_id = $1 and role = $2 limit 1',
@@ -444,7 +446,7 @@ export function createApp(options: AppOptions): Hono<Env> {
   app.get('/api/clients/:client/sample/:which/:id', (c) =>
     as(c, 'import', async (tx, p) => {
       if (!p.agency.is_sample)
-        throw new ApiError(403, 'not_sample', 'This only works in the sample workspace.');
+        throw new ApiError(403, 'not_sample', 'This only works in the demo workspace.');
       const client = await clientOf(tx, c);
       const file = await (c.req.param('which') === 'setup' ? currentSetup : nextReport)(
         tx,
@@ -664,6 +666,37 @@ export function createApp(options: AppOptions): Hono<Env> {
       const made = await saveSetup(tx, p, client, input);
       await runAnalysis(tx, p, client);
       return c.json(made, 201);
+    }),
+  );
+
+  // The checks
+
+  app.get('/api/clients/:client/checks', (c) =>
+    as(c, 'read', async (tx) => c.json(await getChecks(tx, await clientOf(tx, c)))),
+  );
+  app.post('/api/clients/:client/extras', (c) =>
+    as(c, 'import', async (tx, p) =>
+      c.json(await saveExtra(tx, p, await clientOf(tx, c), await body(c, check.extra)), 201),
+    ),
+  );
+  app.delete('/api/clients/:client/extras/:id', (c) =>
+    as(c, 'import', async (tx, p) => {
+      await removeExtra(tx, p, await clientOf(tx, c), idOf(c, 'The file'));
+      return c.json({ ok: true });
+    }),
+  );
+
+  app.get('/api/clients/:client/audit', (c) =>
+    as(c, 'read', async (tx) => c.json(await getAudit(tx, await clientOf(tx, c)))),
+  );
+  app.get('/api/clients/:client/audit/fix-list', (c) =>
+    as(c, 'read', async (tx) => {
+      const audit = await getAudit(tx, await clientOf(tx, c));
+      return download(
+        `${audit.client.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-fix-list-${audit.to}.xlsx`,
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        fixList(audit) as Uint8Array<ArrayBuffer>,
+      );
     }),
   );
 
@@ -960,7 +993,7 @@ export function createApp(options: AppOptions): Hono<Env> {
       throw new ApiError(
         403,
         'sample',
-        'The sample workspace is thrown away after a day, so nobody can be invited to it.',
+        'The demo workspace is thrown away after a day, so nobody can be invited to it.',
       );
     const input = await body(c, check.invite);
     if (input.clientIds.length > 0) {

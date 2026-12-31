@@ -174,6 +174,78 @@ export const setup = z.object({
     )
     .max(400_000),
 });
+const numbers = {
+  clicks: z.int().min(0).max(1_000_000_000),
+  costMicros: micros,
+  ordersMilli: micros,
+  salesMicros: micros,
+};
+const label = z.string().max(1000);
+const share = z.number().min(0).max(1);
+const extraOf = <K extends string, T extends z.ZodRawShape>(
+  kind: K,
+  row: T,
+  most = 100_000,
+): z.ZodObject<{
+  kind: z.ZodLiteral<K>;
+  from: z.ZodNullable<typeof day>;
+  to: z.ZodNullable<typeof day>;
+  currency: z.ZodNullable<z.ZodString>;
+  rows: z.ZodArray<z.ZodObject<T>>;
+}> =>
+  z.object({
+    kind: z.literal(kind),
+    from: day.nullable(),
+    to: day.nullable(),
+    currency: z.string().length(3).nullable(),
+    rows: z.array(z.object(row)).min(1, 'This file has no lines that could be read.').max(most),
+  });
+export const extra = z.object({
+  accountId: id.nullable(),
+  fileName: z.string().min(1).max(255),
+  extra: z.discriminatedUnion('kind', [
+    extraOf('orders', {
+      id: label,
+      day,
+      totalMicros: micros,
+      goodsMicros: micros.nullable(),
+      refundedMicros: micros,
+      cancelled: z.boolean(),
+      offline: z.boolean(),
+    }),
+    extraOf('analytics', {
+      id: label,
+      day: day.nullable(),
+      count: z.int().min(0).max(1_000_000),
+      valueMicros: micros,
+    }),
+    extraOf('conversions', { day, action: label, milli: micros, valueMicros: micros }).extend({
+      countedOn: z.enum(['sale', 'click']),
+    }),
+    extraOf('campaigns', { campaign: label, type: label, costMicros: micros, ordersMilli: micros }),
+    extraOf('placement', { campaign: label, placement: label, ...numbers }),
+    extraOf('products', { campaign: label, product: label, ...numbers }),
+    extraOf('purchased', {
+      advertised: label,
+      purchased: label,
+      ordersMilli: micros,
+      salesMicros: micros,
+    }),
+    extraOf('share', {
+      term: label,
+      campaign: label,
+      share,
+      rank: z.int().min(1).max(100_000).nullable(),
+      ...numbers,
+    }),
+    extraOf('budget', {
+      campaign: label,
+      inBudget: share,
+      missedSalesMicros: micros.nullable(),
+      ...numbers,
+    }),
+  ]),
+});
 export const mapping = z.object({
   signature: z.string().min(1).max(5000),
   formatId: z.string().max(60),

@@ -16,3 +16,4 @@ export * from './platforms/google-editor.ts';
 export * from './platforms/microsoft-bulk.ts';
 export * from './platforms/walmart-bulk.ts';
 export * from './platforms/exporters.ts';
+export * from './extras.ts';

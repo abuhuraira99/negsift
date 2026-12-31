@@ -14,3 +14,5 @@ export * from './analyse.ts';
 export * from './rules.ts';
 export * from './compare.ts';
 export * from './preview.ts';
+export * from './extras.ts';
+export * from './checks.ts';

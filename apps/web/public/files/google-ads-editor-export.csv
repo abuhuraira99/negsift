@@ -1,0 +1,14 @@
+Campaign,Ad Group,Keyword,Criterion Type,Max CPC,Status
+Search | Loose leaf tea | Broad,Loose leaf tea broad,loose leaf tea,Broad,0.31,Enabled
+Search | Loose leaf tea | Broad,Loose leaf tea broad,green tea,Broad,0.31,Enabled
+Search | Loose leaf tea | Broad,Loose leaf tea broad,herbal tea,Phrase,0.32,Enabled
+Search | Loose leaf tea | Exact,Loose leaf tea exact,bulk green tea,Exact,0.60,Enabled
+Search | Loose leaf tea | Exact,Loose leaf tea exact,chai loose leaf tea sampler,Exact,0.52,Enabled
+Search | Loose leaf tea | Exact,Loose leaf tea exact,bulk herbal tea,Exact,0.19,Enabled
+Search | Loose leaf tea | Exact,Loose leaf tea exact,chai black tea,Exact,0.19,Enabled
+Search | Loose leaf tea | Exact,Loose leaf tea exact,chai green tea sampler,Exact,0.34,Enabled
+Search | Loose leaf tea | Exact,Loose leaf tea exact,green tea for iced tea,Exact,0.34,Enabled
+Search | Loose leaf tea | Exact,Loose leaf tea exact,black tea gift set,Exact,0.30,Enabled
+Search | Loose leaf tea | Exact,Loose leaf tea exact,herbal tea gift set,Exact,0.32,Enabled
+Search | Brand,Brand,kettle & wren,Exact,0.16,Enabled
+Search | Brand,Brand,kettle & wren,Phrase,0.17,Enabled

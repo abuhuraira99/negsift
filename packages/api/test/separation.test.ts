@@ -121,6 +121,25 @@ describe('another agency', () => {
       ['GET', `${c}/reports`],
       ['GET', `${c}/reports/${anns.report}`],
       ['PATCH', `${c}/reports/${anns.report}`, { publish: true }],
+      ['GET', `${c}/checks`],
+      ['GET', `${c}/audit`],
+      ['GET', `${c}/audit/fix-list`],
+      ['DELETE', `${c}/extras/${anns.import}`],
+      [
+        'POST',
+        `${c}/extras`,
+        {
+          accountId: anns.account,
+          fileName: 'x',
+          extra: {
+            kind: 'campaigns',
+            from: null,
+            to: null,
+            currency: null,
+            rows: [{ campaign: 'a', type: 'b', costMicros: 1, ordersMilli: 0 }],
+          },
+        },
+      ],
       ['GET', `${c}/log`],
       ['GET', `${c}/log/check`],
     ];

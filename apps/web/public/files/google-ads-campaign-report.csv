@@ -1,0 +1,8 @@
+Campaign report
+2026-11-30 - 2026-12-27
+Campaign,Campaign type,Currency code,Cost,Conversions
+Search | Loose leaf tea | Exact,Search,USD,253.76,52.53
+Search | Loose leaf tea | Broad,Search,USD,471.73,72.10
+PMax | Loose leaf tea,Performance Max,USD,712.35,68.90
+Search | Loose leaf tea | Auto,Search,USD,323.02,42.23
+Search | Brand,Search,USD,29.15,19.57

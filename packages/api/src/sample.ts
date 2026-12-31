@@ -1,17 +1,20 @@
 import { addDays, DEFAULT_SETTINGS, weekStart } from '@negsift/engine';
 import type { Day, Fact, Platform } from '@negsift/engine';
-import { readStructure } from '@negsift/formats';
+import { readExtra, readStructure } from '@negsift/formats';
 import {
   AGENCY_NAME,
+  amazonFiles,
   buildWorld,
   CLIENTS,
   reportFile,
   settingsFor,
   setupFile,
   simulate,
+  trackingFiles,
 } from '@negsift/sample';
 import type { AccountSpec, ClientSpec, SampleFile, UploadedChange, World } from '@negsift/sample';
 import { runAnalysis } from './analysis.ts';
+import { saveExtra } from './checks.ts';
 import { asAgency } from './db.ts';
 import type { Db, Role, Scope, Sql } from './db.ts';
 import { decide, getQueue } from './decisions.ts';
@@ -25,7 +28,7 @@ const SEED = 'window';
 const WEEKS_BEFORE = 8;
 const WEEKS_AFTER = 2;
 
-/** One invented person per role, so a visitor can see the product through each pair of eyes. */
+/** One demo person per role, so a visitor can see the product through each pair of eyes. */
 export const SAMPLE_PEOPLE: readonly { readonly role: Role; readonly name: string }[] = [
   { role: 'owner', name: 'Rowan Ellery' },
   { role: 'approver', name: 'Imke Vasser' },
@@ -258,6 +261,24 @@ export async function createSample(
           ),
         );
       }
+      for (const { id, world } of accounts) {
+        const own = lines.filter((f) => f.account === id);
+        const files =
+          world.account.platform === 'amazon'
+            ? amazonFiles(world, own, historyEnd)
+            : world.account.pmax
+              ? trackingFiles(world, own, historyEnd)
+              : {};
+        for (const file of Object.values(files) as SampleFile[]) {
+          const read = await readExtra(new Blob([file.bytes as BlobPart]));
+          if (!read) throw new Error(`sample file was not readable: ${file.name}`);
+          await saveExtra(tx, scopeOf('analyst', `${historyEnd}T19:05:00Z`), client.id, {
+            accountId: id,
+            fileName: file.name,
+            extra: read.extra,
+          });
+        }
+      }
       if (n === 0) {
         await tx.query(
           `insert into rules (agency_id, client_id, name, effect, conditions) values ($1, $2, 'Clear waste over $20', 'ready', $3)`,
@@ -339,7 +360,7 @@ async function sampleWorld(
     throw new ApiError(
       422,
       'not_sample',
-      'Sample files only exist for the clients that came with the sample.',
+      'These files only exist for the clients that came with the demo.',
     );
   const changes = await tx.query<UploadedChange>(
     `select i.action, e.uploaded_on::text as on from export_items i join exports e on e.id = i.export_id

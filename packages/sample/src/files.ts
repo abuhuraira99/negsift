@@ -45,6 +45,7 @@ export function reportFile(world: World, facts: readonly Fact[]): SampleFile {
   const daily = account.grain === 1;
   const slug = `${client.slug}-${account.label.toLowerCase().replaceAll(' ', '-')}`;
   const ids = new Map(world.groups.map((g) => [`${g.campaign}|${g.adGroup}`, g]));
+  const pmax = (f: Fact): boolean => f.adProduct === 'Performance Max';
   const match = (f: Fact): string => RAW_MATCH[account.platform]?.[f.matchType] ?? '';
   const orders = (f: Fact): string =>
     (f.ordersMilli / 1000).toFixed(account.platform === 'google' ? 2 : 0);
@@ -103,6 +104,7 @@ export function reportFile(world: World, facts: readonly Fact[]): SampleFile {
       'Added/Excluded',
       'Keyword',
       'Campaign',
+      ...(account.pmax ? ['Campaign type'] : []),
       'Ad group',
       'Impr.',
       'Clicks',
@@ -114,10 +116,11 @@ export function reportFile(world: World, facts: readonly Fact[]): SampleFile {
     const rows = facts.map((f) => [
       ...(daily ? [f.day] : []),
       f.term,
-      match(f),
+      pmax(f) ? 'Performance Max' : match(f),
       'None',
       f.target,
       f.campaign,
+      ...(account.pmax ? [pmax(f) ? 'Performance Max' : 'Search'] : []),
       f.adGroup,
       grouped(String(f.impressions)),
       grouped(String(f.clicks)),
@@ -129,6 +132,7 @@ export function reportFile(world: World, facts: readonly Fact[]): SampleFile {
     const cost = facts.reduce((n, f) => n + f.costMicros, 0);
     const total = [
       ...(daily ? [''] : []),
+      ...(account.pmax ? [''] : []),
       '',
       '',
       '',
