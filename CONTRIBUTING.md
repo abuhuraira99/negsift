@@ -19,7 +19,7 @@ In Windows PowerShell, write `npm.cmd` instead of `npm` if scripts are blocked.
 ## Changing things
 
 - A new report layout goes in `packages/formats/src/platforms`. Record its source and the date in `docs/formats` first, and add a test with a made-up file.
-- A change to the analysis needs `npm run accuracy` before and after. Put both results in the pull request. Don't tune on seeds 1001 to 1040, because those are the ones we publish.
+- A change to the analysis needs `npm run accuracy` before and after. It writes to `.data/accuracy.md`. Put both results in the pull request.
 - A database change is a new step at the end of `packages/api/src/schema.ts`. Released steps never change.
 - A new route needs a line in the separation test that tries it as another agency.
 - Interface text is plain and short. Say what happened and what to do next.

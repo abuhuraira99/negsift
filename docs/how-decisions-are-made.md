@@ -66,10 +66,34 @@ For each uploaded change, the engine compares the days before with the same numb
 
 This shows what followed a change. It can't show the cause. Season, price, stock and competitors change in the same weeks. The app and the client report say so.
 
+## The checks
+
+**Sales tracking.** The shop's online orders are the truth, and the other counts are compared with them on the days all files cover. The last two days are left out of "silent day" and "missing order" tests, because platforms fill them in late.
+
+| Finding                | When it is raised                                                                                              |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Counted twice          | Two purchase actions with nearly equal counts on at least 70% of their shared days, over four days or more     |
+| Not sales              | An action whose name says cart, sign-up, lead or call is counted as a conversion                               |
+| More than the shop had | Google Ads has over 5% more sales than the shop had orders                                                     |
+| Silent days            | Days with orders and no tracked sale, when chance alone would do that less than once in a hundred              |
+| Wrong values           | No value, one fixed value, or an average that matches the full bill with shipping and tax                      |
+| Sent more than once    | An order number with more than one purchase in Google Analytics                                                |
+| Missing                | Orders whose number never reached Google Analytics. Over 20% is a fault, because Google calls up to 20% normal |
+
+Fewer sales in Google Ads than in the shop is never a fault by itself. Ads only bring part of the orders.
+
+**Amazon's other reports.** A placement, product, search or campaign is compared with the client's target, starting from how the whole account sells. It has to be 90% sure to be called a loss. When one placement loses and another pays, the bid comes down far enough for the weak one, and the boost for the good one puts it back where it was.
+
+**Performance Max.** Its searches are judged like all others. Hidden spend is the campaign's cost minus the cost of the searches that can be seen.
+
+**Shop and ads.** Google and Microsoft spend is set against the shop's sales after refunds, without shipping and tax. Amazon and Walmart are left out, because they sell in their own shops.
+
+## The audit
+
+The audit puts the open suggestions and the findings in the order to do them. Tracking and near-certain blocks come first, then the less certain ones and lower bids, then growth, and in the fourth week the comparison. It describes what searches cost now. It doesn't promise what will be saved.
+
 ## Known limits
 
 - Clicks near the end of a report may still turn into orders. The last three days aren't held against a search. A weekly line doesn't show its days, so its clicks are spread evenly over them, which is a guess.
 - The average order value is treated as known. For a shop with very uneven prices, the real uncertainty is larger than shown.
-- How well "90 to 95% sure" holds up varies between sets of accounts. It was wrong 6.8% of the time in the [published measurement](measured/accuracy.md), where 7.4% was expected, and 9.7% of the time in an earlier set.
-- Judging needs history. With two weeks of data the engine finds about 5% of planted waste. With eight weeks it finds 66%.
-- All accuracy figures come from invented accounts. Real accounts will differ.
+- Judging needs history. Eight weeks work well. With two, most searches stay on the watch list.

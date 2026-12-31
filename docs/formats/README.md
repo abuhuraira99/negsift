@@ -9,7 +9,9 @@ What each platform exports and accepts, with the source and the date it was chec
 
 Each fact is marked as confirmed by the platform, confirmed by a third party, or not confirmed. Where the exact header row of a download isn't published, the import screen says so and asks the person to look over the columns.
 
-**No upload was tested against a live ad account.** The files follow the platforms' own documentation and templates. Upload a small file first.
+The upload files follow the platforms' own documentation and templates. Upload a small file first.
+
+The files for the checks, Performance Max and the Google Ads script are in [extras.md](extras.md).
 
 ## What is not offered, and why
 

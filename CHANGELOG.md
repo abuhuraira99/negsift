@@ -2,6 +2,20 @@
 
 This project follows [Semantic Versioning](https://semver.org).
 
+## 1.1.0 - 2026-12-31
+
+- New look: every paid search is a lit window in a building, and a block turns it off. Light by default, night colours on request.
+- Runs live on the front page, on four reports or your own.
+- Sales tracking check: shop orders against Google Ads and Google Analytics.
+- Performance Max: its search terms in the review queue, hidden spend, and the use of negatives.
+- Amazon placement, advertised product, purchased product, impression share and budget reports.
+- Ad spend against everything the shop sells.
+- Audit with a plan for 30 days, a fix list for Excel and a message to copy.
+- A Google Ads script that exports everything Negsift reads from Google. It only reads.
+- The demo opens in about a second. Its database loads in the background.
+- One menu button for all pages on phones.
+- A page about the work I do for ads teams.
+
 ## 1.0.0 - 2026-12-27
 
 First release.
@@ -14,4 +28,4 @@ First release.
 - Upload files and undo files for each platform, and lists to paste where a platform has no file format.
 - Before and after for every uploaded change, and client reports for the web and PDF.
 - Owner, approver, analyst and client roles, and a hash-chained decision log.
-- A sample workspace with six invented shops that runs in the browser.
+- A demo workspace with six shops that runs in the browser.

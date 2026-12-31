@@ -35,7 +35,7 @@ The server decides what an edit may change. A new bid of more than five times th
 
 ## Files that come in
 
-Files are read in the visitor's browser and never uploaded. They are recognised by content, not by name. Size, rows, cell length and unpacked size are limited, and a workbook that unpacks to more than it declares is refused. Every row sent to the server is checked again there.
+Files are read in the visitor's browser and never uploaded. They are recognised by content, not by name. Size, rows, cell length and unpacked size are limited, and a workbook that unpacks to more than it declares is refused. Every row sent to the server is checked again there. From an export of shop orders, only numbers, dates and amounts are read. Names, emails and addresses are left in the file.
 
 ## Files that go out
 
@@ -51,7 +51,7 @@ Each entry includes a hash of the entry before it. A trigger refuses updates. So
 
 - There is no two-step sign-in, single sign-on or password reset by email. An owner has to invite someone again.
 - Rate limits are kept in memory, per process. Behind a proxy, set `TRUST_PROXY=1` only when exactly one proxy adds the visitor's address.
-- A public server lets anyone open a sample workspace. Each one is deleted after a day and holds up to 400,000 lines.
+- A public server lets anyone open a demo workspace. Each one is deleted after a day and holds up to 400,000 lines.
 - In the browser version, anyone who can use that browser profile can open the data.
 
 To report a problem, see [SECURITY.md](../SECURITY.md).

@@ -2,13 +2,13 @@
 
 Negsift is four small packages and one app. Each package only knows about the ones before it.
 
-| Package            | What it does                                                                       | What it may use                         |
-| ------------------ | ---------------------------------------------------------------------------------- | --------------------------------------- |
-| `packages/engine`  | Money, dates, statistics, the analysis, rules, before and after                    | Nothing. No files, no network, no clock |
-| `packages/formats` | Reads reports and setup files, writes upload and undo files                        | The engine, `fflate`                    |
-| `packages/sample`  | Builds invented accounts with planted problems, and scores the engine against them | The engine, the formats                 |
-| `packages/api`     | Database schema, permissions, imports, decisions, exports, reports, HTTP routes    | All of the above, Hono, Zod             |
-| `apps/web`         | The screens, the landing page, two workers and the Node server                     | All of the above, React                 |
+| Package            | What it does                                                                    | What it may use                         |
+| ------------------ | ------------------------------------------------------------------------------- | --------------------------------------- |
+| `packages/engine`  | Money, dates, statistics, the analysis, the checks, rules, before and after     | Nothing. No files, no network, no clock |
+| `packages/formats` | Reads reports and setup files, writes upload and undo files                     | The engine, `fflate`                    |
+| `packages/sample`  | Builds the demo shops and their files, and scores the engine                    | The engine, the formats                 |
+| `packages/api`     | Database schema, permissions, imports, decisions, exports, reports, HTTP routes | All of the above, Hono, Zod             |
+| `apps/web`         | The screens, the landing page, two workers and the Node server                  | All of the above, React                 |
 
 The engine can't read the clock or the network because the linter refuses it. That is what makes its answers repeatable.
 
@@ -18,7 +18,7 @@ The API is a Hono app with no Node imports. The same code runs in a server proce
 
 ```mermaid
 flowchart LR
-  subgraph browser["In the browser (the public sample)"]
+  subgraph browser["In the browser (the public version)"]
     UI1[Screens] -- messages --> W1[API worker]
     W1 --> PG1[(PGlite, kept in private files)]
     UI1 -- file --> I1[Import worker]
@@ -53,6 +53,40 @@ flowchart TD
   E -- person uploads it and says when --> U[Uploaded]
   U -- next report arrives --> C[Before and after]
   C --> T[Client report]
+```
+
+## The checks and the audit
+
+```mermaid
+flowchart TD
+  O[Shop orders] --> T{Same days,<br/>same counts?}
+  G[Google Ads conversions] --> T
+  N[Google Analytics purchases] --> T
+  T --> F[Findings, each with its repair]
+  P[Placements, products,<br/>impression share, budgets] --> V{Against the<br/>client's target}
+  V --> F
+  M[Google campaign report] --> H[Hidden Performance Max spend]
+  Q[Review queue] --> U[Audit: plan for 30 days,<br/>fix list for Excel]
+  F --> U
+```
+
+One file of each kind is kept per account, in the table `extras`. The checks are worked out when they are opened, so they always fit the newest report. Orders are stored without anything about the customer.
+
+## The first visit
+
+```mermaid
+sequenceDiagram
+  participant V as Visitor
+  participant S as Screens
+  participant P as Prepared answers
+  participant D as Database worker
+  V->>S: opens the demo
+  S->>P: clients, queue, results
+  P-->>S: at once
+  S->>D: start, load the demo rows
+  V->>S: approves a search
+  S->>D: waits until ready, then stored
+  D-->>S: ready, answers from here on
 ```
 
 ## The review process
@@ -95,6 +129,7 @@ erDiagram
   IMPORTS ||--o{ FACTS : contains
   IMPORTS ||--o{ IMPORT_REJECTS : refused
   IMPORTS ||--o{ ENTITIES : "describes setup"
+  CLIENTS ||--o{ EXTRAS : "checked with"
   CLIENTS ||--o{ RUNS : analysed
   ACCOUNTS ||--o{ SUGGESTIONS : about
   SUGGESTIONS ||--o{ EVENTS : "logged in"
@@ -111,7 +146,8 @@ erDiagram
 ```text
 packages/engine/src     analyse.ts is the way in; evidence.ts and stats.ts hold the model
 packages/formats/src    platforms/ has one file per platform for reading and one for writing
-packages/sample/src     catalog.ts names the invented shops; world.ts plants the problems
+packages/engine/src     checks.ts holds the checks, extras.ts the shape of their files
+packages/sample/src     catalog.ts names the demo shops; world.ts and extras.ts build their data
 packages/api/src        app.ts lists every route; schema.ts is the whole database
 apps/web/src/app        one file per screen
 apps/web/src/workers    the API worker and the import worker

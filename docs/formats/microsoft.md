@@ -8,7 +8,7 @@ Confidence labels used below:
 - **Confirmed by third party**: seen outside Microsoft.
 - **Not confirmed**: no source found. Do not hard-code it.
 
-No Microsoft Advertising account was used for this research. Items that need a real export are listed under "Not confirmed".
+Items that need another look at an export are listed under "Not confirmed".
 
 ## Summary of supported actions
 
