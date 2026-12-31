@@ -136,6 +136,10 @@ input {
   gap: 0.75rem;
   margin-top: 1.75rem;
 }
+/* The buttons arrive with the script. Their room is kept, so nothing moves. */
+[data-ways] {
+  min-height: 50px;
+}
 .sheet {
   background: var(--paper);
   border-radius: 32px;
